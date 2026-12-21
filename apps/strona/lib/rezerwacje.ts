@@ -111,6 +111,8 @@ export type Rezerwacja = {
   createdAt: string;
   /** Id wydarzenia w Kalendarzu Google (puste, gdy sync wyłączony). */
   calendarEventId: string;
+  /** Kod vouchera podany przy rezerwacji (puste = bez vouchera). */
+  voucherKod: string;
 };
 
 /** Dane wysyłane przez klienta przy rezerwacji (POST /api/rezerwacje). */
@@ -127,6 +129,12 @@ export const rezerwacjaInputSchema = z.object({
   phone: z.string().trim().min(7).max(24),
   email: z.string().trim().email().or(z.literal("")),
   note: z.string().trim().max(1000),
+  /**
+   * Kod vouchera (opcjonalnie). Serwer sprawdza, czy voucher jest aktywny,
+   * i zapisuje kod przy rezerwacji — sama realizacja dzieje się w panelu po
+   * wykonaniu usługi, bo klient płaci po obejrzeniu efektu.
+   */
+  voucherKod: z.string().trim().max(32).optional().default(""),
 });
 
 export type RezerwacjaInput = z.infer<typeof rezerwacjaInputSchema>;

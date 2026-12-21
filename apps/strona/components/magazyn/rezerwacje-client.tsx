@@ -223,6 +223,18 @@ function ReservationsPanel({ initial }: { initial: Rezerwacja[] }) {
             ) : r.service ? (
               <p className="text-sm text-muted-foreground">Usługa: {r.service}</p>
             ) : null}
+            {r.voucherKod ? (
+              <p className="text-sm">
+                Voucher:{" "}
+                <a
+                  href={`/magazyn/panel/vouchery?kod=${r.voucherKod}`}
+                  className="font-mono font-semibold underline underline-offset-4"
+                >
+                  {r.voucherKod}
+                </a>{" "}
+                <span className="text-muted-foreground">— zrealizuj w panelu voucherów po wykonaniu usługi</span>
+              </p>
+            ) : null}
             {r.note ? (
               <p className="text-sm text-pretty text-muted-foreground">
                 „{r.note}"

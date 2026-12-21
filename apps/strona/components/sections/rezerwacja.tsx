@@ -510,6 +510,7 @@ export function Rezerwacja({ config, kategorie, dopisekPodatek }: Props) {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
+  const [voucherKod, setVoucherKod] = useState("");
 
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -652,6 +653,7 @@ export function Rezerwacja({ config, kategorie, dopisekPodatek }: Props) {
           phone,
           email,
           note,
+          voucherKod,
         }),
       });
       if (res.status === 201) {
@@ -991,6 +993,24 @@ export function Rezerwacja({ config, kategorie, dopisekPodatek }: Props) {
                     onChange={(e) => setNote(e.target.value)}
                     placeholder="np. Golf VII, plamy na fotelach"
                     className={POLE}
+                  />
+                </label>
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-sm font-semibold">
+                    Kod vouchera{" "}
+                    <span className="font-normal text-muted-foreground">
+                      (jeśli masz)
+                    </span>
+                  </span>
+                  <input
+                    value={voucherKod}
+                    onChange={(e) => setVoucherKod(e.target.value)}
+                    autoComplete="off"
+                    autoCapitalize="characters"
+                    spellCheck={false}
+                    maxLength={32}
+                    placeholder="DL-XXXX-XXXX"
+                    className={`${POLE} font-mono uppercase`}
                   />
                 </label>
               </div>

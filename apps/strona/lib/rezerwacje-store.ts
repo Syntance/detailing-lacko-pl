@@ -44,6 +44,7 @@ type ReservationRow = {
   status: string;
   created_at: string;
   calendar_event_id: string | null;
+  voucher_kod: string | null;
 };
 
 function parseServices(raw: unknown): RezerwacjaUsluga[] {
@@ -73,6 +74,7 @@ function mapRow(row: ReservationRow): Rezerwacja {
     status: (row.status as RezerwacjaStatus) ?? "nowa",
     createdAt: row.created_at,
     calendarEventId: row.calendar_event_id ?? "",
+    voucherKod: row.voucher_kod ?? "",
   };
 }
 
@@ -108,6 +110,8 @@ export type NowaRezerwacja = {
   durationMinutes: number;
   pickupDate: string;
   pickupTime: string;
+  /** Kod vouchera w postaci kanonicznej (puste = bez vouchera). */
+  voucherKod: string;
 };
 
 /**
@@ -128,14 +132,14 @@ export async function createRezerwacja(
     const rows = await sql<{ id: string }[]>`
       insert into reservations (
         date, time, name, phone, email, service, services,
-        duration_minutes, pickup_date, pickup_time, note, status
+        duration_minutes, pickup_date, pickup_time, note, status, voucher_kod
       )
       values (
         ${input.date}, ${input.time}, ${input.name}, ${input.phone},
         ${input.email}, ${serviceText},
         ${JSON.stringify(input.services)}::text::jsonb,
         ${input.durationMinutes}, ${input.pickupDate}, ${input.pickupTime},
-        ${input.note}, 'nowa'
+        ${input.note}, 'nowa', ${input.voucherKod}
       )
       returning id
     `;
@@ -171,7 +175,7 @@ export async function listRezerwacje(): Promise<Rezerwacja[]> {
   const rows = await sql<ReservationRow[]>`
     select id, date::text as date, time, name, phone, email, service, services,
            duration_minutes, pickup_date::text as pickup_date, pickup_time,
-           note, status, created_at, calendar_event_id
+           note, status, created_at, calendar_event_id, voucher_kod
     from reservations
     order by
       case status when 'nowa' then 0 when 'potwierdzona' then 1 else 2 end,

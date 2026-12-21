@@ -14,6 +14,14 @@ import { findSelectionConflict, formatDuration } from "@/lib/cennik";
 import { sendRezerwacjaNotification } from "@/lib/rezerwacja-mail";
 import { getCennik } from "@/lib/site-data";
 import {
+  daSieZrealizowac,
+  formatDaty,
+  normalizujKod,
+  statusVouchera,
+  zakresVouchera,
+} from "@/lib/vouchery";
+import { getVoucherPoKodzie } from "@/lib/vouchery-store";
+import {
   createRezerwacja,
   getDostepnosc,
   listPraceAktywne,
@@ -73,6 +81,41 @@ export async function POST(request: Request) {
       { status: 409 },
     );
   }
+
+  // Voucher sprawdzamy przed terminem: zły kod to błąd do poprawienia
+  // w formularzu, a nie powód, żeby klient stracił wybraną godzinę.
+  let voucherKod = "";
+  let voucherOpis = "";
+  if (input.voucherKod) {
+    const kod = normalizujKod(input.voucherKod);
+    if (!kod) {
+      return NextResponse.json(
+        { error: "Kod vouchera ma literówkę — sprawdź go albo zostaw pole puste.", code: "voucher_invalid" },
+        { status: 400 },
+      );
+    }
+    const voucher = await getVoucherPoKodzie(kod);
+    if (!voucher || voucher.linia !== "detailing") {
+      return NextResponse.json(
+        { error: "Nie znaleźliśmy vouchera detailingu o tym kodzie.", code: "voucher_not_found" },
+        { status: 400 },
+      );
+    }
+    const status = statusVouchera(voucher);
+    if (!daSieZrealizowac(status)) {
+      const powod =
+        status === "przedawniony"
+          ? `Voucher stracił ważność ${formatDaty(voucher.waznyDo)} — zadzwoń, porozmawiamy o przedłużeniu.`
+          : status === "wykorzystany"
+            ? "Ten voucher jest już wykorzystany."
+            : "Tego vouchera nie da się teraz użyć — zadzwoń, sprawdzimy to.";
+      return NextResponse.json({ error: powod, code: "voucher_unusable" }, { status: 400 });
+    }
+    voucherKod = voucher.kod;
+    voucherOpis = `Voucher ${voucher.kod}: ${zakresVouchera(voucher)}${voucher.typ === "kwota" ? ` (saldo ${voucher.saldo} zł)` : ""}, ważny do ${formatDaty(voucher.waznyDo)}`;
+  }
+  // Uwagi do maila i kalendarza z informacją o voucherze na początku.
+  const uwagi = [voucherOpis, input.note].filter(Boolean).join("\n");
 
   // Czas i ceny liczymy z cennika po stronie serwera — nigdy z payloadu.
   const cennik = await getCennik();
@@ -139,6 +182,7 @@ export async function POST(request: Request) {
     durationMinutes: resolved.durationMinutes,
     pickupDate: slot.pickupDate,
     pickupTime: slot.pickupTime,
+    voucherKod,
   });
   if (!result.ok) {
     return NextResponse.json(
@@ -157,7 +201,7 @@ export async function POST(request: Request) {
     name: input.name,
     phone: input.phone,
     email: input.email,
-    note: input.note,
+    note: uwagi,
     services: resolved.services,
     durationMinutes: resolved.durationMinutes,
     pickupDate: slot.pickupDate,
@@ -176,7 +220,7 @@ export async function POST(request: Request) {
         `Usługi: ${resolved.services.map((s) => `${s.name} (${s.priceLabel})`).join(", ")}`,
         `Czas pracy: ok. ${formatDuration(resolved.durationMinutes)}`,
         `Odbiór: ${slot.pickupDate} ${slot.pickupTime}`,
-        input.note ? `Uwagi: ${input.note}` : "",
+        uwagi ? `Uwagi: ${uwagi}` : "",
         "",
         "Wstępna rezerwacja ze strony — do potwierdzenia telefonicznie.",
       ]

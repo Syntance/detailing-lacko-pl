@@ -72,6 +72,7 @@ export function NarzedziaDruku({
   drukujOdRazu,
   pobierzOdRazu,
   edycja,
+  powrot = { href: "/magazyn/panel/materialy", etykieta: "Wróć do listy materiałów do druku" },
   children,
 }: {
   tytul: string;
@@ -83,6 +84,8 @@ export function NarzedziaDruku({
   pobierzOdRazu?: FormatEksportu;
   /** Plakaty z edytowalną treścią: id i zapisane zmiany. Cenniki go nie dostają. */
   edycja?: { plakatId: string; dane: EdycjaDruku };
+  /** Dokąd prowadzi strzałka „wróć" (domyślnie lista materiałów do druku). */
+  powrot?: { href: string; etykieta: string };
   children: ReactNode;
 }) {
   const [zaDuzo, setZaDuzo] = useState(0);
@@ -206,9 +209,9 @@ export function NarzedziaDruku({
         <div className="mx-auto flex max-w-[1000px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
           <div className="flex items-center gap-3">
             <Link
-              href="/magazyn/panel/materialy"
+              href={powrot.href}
               className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border-[3px] border-ink hover:bg-piasek"
-              aria-label="Wróć do listy materiałów do druku"
+              aria-label={powrot.etykieta}
               title="Wróć do listy"
             >
               <ArrowLeft className="size-4" aria-hidden />

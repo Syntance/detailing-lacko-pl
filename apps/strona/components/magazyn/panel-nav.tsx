@@ -19,6 +19,7 @@ import {
   Printer,
   QrCode,
   Search,
+  Ticket,
 } from "lucide-react";
 
 /**
@@ -45,6 +46,12 @@ export function PanelNav({
       href: `${panel}/rezerwacje`,
       label: "Rezerwacje",
       icon: CalendarClock,
+      exact: false,
+    },
+    {
+      href: `${panel}/vouchery`,
+      label: "Vouchery",
+      icon: Ticket,
       exact: false,
     },
     {

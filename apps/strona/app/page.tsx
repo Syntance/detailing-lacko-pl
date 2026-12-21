@@ -62,6 +62,9 @@ export default async function HomePage() {
   // Wyłączona w panelu sekcja FAQ: bez sekcji, pigułki w menu i FAQPage w JSON-LD.
   const faqWlaczone = faqData.enabled;
   const faq = faqWlaczone ? await rozwinFaq(faqData.items) : [];
+  // Sekcja rezerwacji wyłączona w panelu: bez sekcji, a CTA „Zarezerwuj
+  // termin" (hero, cennik, kontakt) dzwonią zamiast przewijać donikąd.
+  const rezerwacje = dostepnosc.sekcjaWidoczna;
 
   return (
     // `data-kartka-strona` = root treści do sklonowania przy przekładaniu
@@ -81,20 +84,22 @@ export default async function HomePage() {
           Rezerwacja to cel wszystkich CTA „Zarezerwuj termin" i stoi po
           dowodach (ceny, efekty, przebieg), a przed FAQ domykającym obiekcje. */}
       <main>
-        <Hero images={heroImages} kontakt={kontakt} />
-        <UslugiCennik cennik={cennik} />
+        <Hero images={heroImages} kontakt={kontakt} rezerwacje={rezerwacje} />
+        <UslugiCennik cennik={cennik} kontaktCta={rezerwacje ? undefined : kontakt} />
         {/* Sekcja Efekty = kuratorowane pary przed/po (panel → Metamorfozy).
             CMS-owa Galeria z suwakami czeka w components/sections/galeria.tsx —
             wraca, gdy panel dostanie prawdziwe zdjęcia zamiast placeholderów. */}
         <Metamorfozy data={metamorfozy} />
         <Proces />
-        <RezerwacjaSekcja
-          dostepnosc={dostepnosc}
-          cennik={cennik}
-          kontakt={kontakt}
-        />
+        {rezerwacje ? (
+          <RezerwacjaSekcja
+            dostepnosc={dostepnosc}
+            cennik={cennik}
+            kontakt={kontakt}
+          />
+        ) : null}
         {faqWlaczone ? <Faq items={faq} /> : null}
-        <Kontakt kontakt={kontakt} />
+        <Kontakt kontakt={kontakt} rezerwacje={rezerwacje} />
       </main>
 
       <Stopka kontakt={kontakt} />
@@ -106,7 +111,7 @@ export default async function HomePage() {
           { id: "cennik", name: "Usługi i cennik" },
           { id: "efekty", name: "Efekty przed/po" },
           { id: "jak", name: "Co wyjdzie, a co zostanie" },
-          { id: "rezerwacja", name: "Rezerwacja" },
+          ...(rezerwacje ? [{ id: "rezerwacja", name: "Rezerwacja" }] : []),
           ...(faqWlaczone ? [{ id: "faq", name: "FAQ" }] : []),
           { id: "kontakt", name: "Kontakt" },
         ]}

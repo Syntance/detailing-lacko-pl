@@ -35,14 +35,17 @@ const ZNAK_MONO: Record<
 export function Kontakt({
   kontakt,
   marka = "detailing",
+  rezerwacje = true,
 }: {
   kontakt: KontaktData;
   marka?: Linia;
+  /** false = sekcja rezerwacji wyłączona w panelu (jak linia bez rezerwacji). */
+  rezerwacje?: boolean;
 }) {
   const znak = ZNAK_MONO[marka];
   // Linia bez rezerwacji online (wulkanizacja): główne CTA to telefon,
   // a drugie — zdjęcie opony (wycena „da się naprawić czy nie" bez wizyty).
-  const rezerwacjaOnline = LINIA_INFO[marka].rezerwacjaOnline;
+  const rezerwacjaOnline = LINIA_INFO[marka].rezerwacjaOnline && rezerwacje;
 
   return (
     <section

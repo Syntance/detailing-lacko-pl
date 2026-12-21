@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Input, PageHeader } from "@moduly/ui";
-import { Check, Moon, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { Check, Moon, Plus, Power, RotateCcw, Trash2, X } from "lucide-react";
 import { formatDuration } from "@/lib/cennik";
 import {
   REZERWACJA_STATUS_LABEL,
@@ -316,6 +316,34 @@ function AvailabilityPanel({ initial }: { initial: DostepnoscData }) {
       weekly: draft.weekly.map((w) => (w.day === day ? { ...w, ...next } : w)),
     }));
 
+  /**
+   * Włącz/wyłącz całą sekcję rezerwacji — zapis od razu, bez osobnego
+   * „Zapisz": to przełącznik, którego efekt właściciel chce zobaczyć na
+   * stronie teraz. Zapisuje całą bieżącą konfigurację (z ewentualnymi
+   * niezapisanymi zmianami poniżej) i oznacza ją jako zapisaną.
+   */
+  async function przelaczSekcje() {
+    const next: DostepnoscData = { ...cfg, sekcjaWidoczna: !cfg.sekcjaWidoczna };
+    setPending(true);
+    setStatus(null);
+    setError(false);
+    const result = await putEditorData("/api/magazyn/dostepnosc", next);
+    if (result.ok) {
+      history.setState(next);
+      history.commitSaved(next);
+      setStatus(
+        next.sekcjaWidoczna
+          ? "Rezerwacje włączone — sekcja wróci na stronę w kilka sekund."
+          : "Rezerwacje wyłączone — sekcja zniknie ze strony w kilka sekund, a przyciski „Zarezerwuj” zamienią się w telefon.",
+      );
+      router.refresh();
+    } else {
+      setError(true);
+      setStatus(result.error);
+    }
+    setPending(false);
+  }
+
   async function save() {
     setPending(true);
     setStatus(null);
@@ -346,6 +374,39 @@ function AvailabilityPanel({ initial }: { initial: DostepnoscData }) {
         status={status}
         error={error}
       />
+
+      <section
+        aria-labelledby="sekcja-rezerwacji-tytul"
+        className={`flex flex-col gap-4 rounded-xl border-2 p-5 sm:flex-row sm:items-center sm:justify-between ${
+          cfg.sekcjaWidoczna ? "border-emerald-600/40 bg-emerald-50/60" : "border-border bg-muted"
+        }`}
+      >
+        <div className="space-y-1">
+          <h2 id="sekcja-rezerwacji-tytul" className="font-semibold">
+            Rezerwacje na stronie:{" "}
+            <span className={cfg.sekcjaWidoczna ? "text-emerald-800" : "text-muted-foreground"}>
+              {cfg.sekcjaWidoczna ? "włączone" : "wyłączone"}
+            </span>
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {cfg.sekcjaWidoczna
+              ? "Sekcja rezerwacji jest na stronie, a przyciski „Zarezerwuj termin” do niej prowadzą."
+              : "Sekcji rezerwacji nie ma na stronie. Przyciski „Zarezerwuj termin” dzwonią, a nowe rezerwacje online nie są przyjmowane."}
+          </p>
+        </div>
+        <Button
+          type="button"
+          size="lg"
+          variant={cfg.sekcjaWidoczna ? "outline" : "default"}
+          disabled={pending}
+          onClick={przelaczSekcje}
+          aria-pressed={cfg.sekcjaWidoczna}
+          className="shrink-0 gap-2"
+        >
+          <Power className="size-4" aria-hidden />
+          {cfg.sekcjaWidoczna ? "Wyłącz rezerwacje" : "Włącz rezerwacje"}
+        </Button>
+      </section>
 
       <Fieldset legend="Rezerwacje online">
         <label className="flex items-center gap-3 text-sm">

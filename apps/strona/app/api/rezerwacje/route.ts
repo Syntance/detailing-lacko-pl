@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   computeSlots,
+  rezerwacjeAktywne,
   resolveUslugi,
   rezerwacjaInputSchema,
   rezerwacjaPozycje,
@@ -75,7 +76,7 @@ export async function POST(request: Request) {
   const input = parsed.data;
 
   const config = await getDostepnosc();
-  if (!config.enabled) {
+  if (!rezerwacjeAktywne(config)) {
     return NextResponse.json(
       { error: "Rezerwacje online są chwilowo wyłączone.", code: "disabled" },
       { status: 409 },

@@ -19,9 +19,12 @@ import { BookingLink, PhoneLink } from "./phone-link";
 export function Hero({
   images,
   kontakt,
+  rezerwacje = true,
 }: {
   images: HeroImages;
   kontakt: KontaktData;
+  /** false = sekcja rezerwacji wyłączona w panelu: główne CTA to telefon. */
+  rezerwacje?: boolean;
 }) {
   return (
     <section
@@ -55,24 +58,38 @@ export function Hero({
           </div>
 
           <div className="hero-enter flex flex-wrap items-stretch gap-4 [animation-delay:270ms]">
-            <BookingLink
-              section="hero"
-              className="cien-mgla-5 flex flex-col gap-px rounded-xl bg-ink px-6 py-3.5 text-background focus-visible:ring-3 focus-visible:ring-ink/40 focus-visible:outline-none"
-            >
-              <span className="text-[16.5px] font-bold">Zarezerwuj termin</span>
-              <span className="text-xs text-noc-jasny">
-                online, bez dzwonienia
-              </span>
-            </BookingLink>
+            {rezerwacje ? (
+              <>
+                <BookingLink
+                  section="hero"
+                  className="cien-mgla-5 flex flex-col gap-px rounded-xl bg-ink px-6 py-3.5 text-background focus-visible:ring-3 focus-visible:ring-ink/40 focus-visible:outline-none"
+                >
+                  <span className="text-[16.5px] font-bold">Zarezerwuj termin</span>
+                  <span className="text-xs text-noc-jasny">
+                    online, bez dzwonienia
+                  </span>
+                </BookingLink>
 
-            <PhoneLink
-              phoneE164={kontakt.phoneE164}
-              section="hero"
-              className="cien-mgla-5 flex items-center rounded-xl border-[3px] border-ink bg-background px-[22px] py-3.5 text-[16.5px] font-semibold focus-visible:ring-3 focus-visible:ring-ink/40 focus-visible:outline-none"
-              ariaLabel={`Zadzwoń: ${kontakt.phoneDisplay}`}
-            >
-              Zadzwoń: {kontakt.phoneDisplay}
-            </PhoneLink>
+                <PhoneLink
+                  phoneE164={kontakt.phoneE164}
+                  section="hero"
+                  className="cien-mgla-5 flex items-center rounded-xl border-[3px] border-ink bg-background px-[22px] py-3.5 text-[16.5px] font-semibold focus-visible:ring-3 focus-visible:ring-ink/40 focus-visible:outline-none"
+                  ariaLabel={`Zadzwoń: ${kontakt.phoneDisplay}`}
+                >
+                  Zadzwoń: {kontakt.phoneDisplay}
+                </PhoneLink>
+              </>
+            ) : (
+              <PhoneLink
+                phoneE164={kontakt.phoneE164}
+                section="hero"
+                className="cien-mgla-5 flex flex-col gap-px rounded-xl bg-ink px-6 py-3.5 text-background focus-visible:ring-3 focus-visible:ring-ink/40 focus-visible:outline-none"
+                ariaLabel={`Umów termin — zadzwoń: ${kontakt.phoneDisplay}`}
+              >
+                <span className="text-[16.5px] font-bold">Zadzwoń: {kontakt.phoneDisplay}</span>
+                <span className="text-xs text-noc-jasny">umówimy termin od ręki</span>
+              </PhoneLink>
+            )}
           </div>
         </div>
 

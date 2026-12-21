@@ -39,6 +39,16 @@ export const dayWindowSchema = z.object({
 export const dostepnoscSchema = z.object({
   /** Rezerwacje online włączone (gdy false — widget pokazuje tylko telefon). */
   enabled: z.boolean(),
+  /**
+   * Sekcja rezerwacji na stronie w ogóle. false = sekcja znika, wszystkie CTA
+   * „Zarezerwuj termin" zamieniają się w telefon, a API nie przyjmuje
+   * rezerwacji (jak strona wulkanizacji). Mocniejsze niż `enabled`, które
+   * zostawia sekcję z telefonem zamiast widgetu.
+   *
+   * `.default(true)` — blob-y zapisane wcześniej nie mają tego pola, a bez
+   * domyślki cała konfiguracja nie przeszłaby walidacji.
+   */
+  sekcjaWidoczna: z.boolean().default(true),
   heading: z.string(),
   note: z.string(),
   /** Siatka godzin startu w minutach (co ile proponujemy początek wizyty). */
@@ -136,6 +146,11 @@ export const rezerwacjaInputSchema = z.object({
    */
   voucherKod: z.string().trim().max(32).optional().default(""),
 });
+
+/** Czy strona przyjmuje rezerwacje online: sekcja widoczna I widget włączony. */
+export function rezerwacjeAktywne(config: Pick<DostepnoscData, "enabled" | "sekcjaWidoczna">): boolean {
+  return config.enabled && config.sekcjaWidoczna;
+}
 
 export type RezerwacjaInput = z.infer<typeof rezerwacjaInputSchema>;
 
@@ -610,7 +625,7 @@ export function computeSlots(
   prace: PracaRezerwacji[],
   now: Date = new Date(),
 ): SlotPropozycja[] {
-  if (!config.enabled) return [];
+  if (!rezerwacjeAktywne(config)) return [];
   if (!DATE.test(dateStr)) return [];
 
   const window = dayWindow(config, dateStr);
@@ -655,6 +670,7 @@ export function computeSlots(
 /** Domyślna konfiguracja — popołudnia w tygodniu, weekendy szerzej (jak hoursNote). */
 export const DEFAULT_DOSTEPNOSC: DostepnoscData = {
   enabled: true,
+  sekcjaWidoczna: true,
   heading: "Zarezerwuj termin online",
   note: "Zaznacz usługi, wybierz dzień i godzinę — potwierdzę rezerwację telefonicznie. To wstępna rezerwacja, nie płatność.",
   slotMinutes: 60,

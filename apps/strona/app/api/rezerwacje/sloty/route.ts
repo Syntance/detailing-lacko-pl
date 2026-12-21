@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { computeSlots, resolveUslugi } from "@/lib/rezerwacje";
+import { computeSlots, resolveUslugi, rezerwacjeAktywne } from "@/lib/rezerwacje";
 import { getBusyFromCalendar } from "@/lib/google-calendar";
 import { getCennik } from "@/lib/site-data";
 import { getDostepnosc, listPraceAktywne } from "@/lib/rezerwacje-store";
@@ -51,7 +51,7 @@ export async function GET(request: Request) {
   }
 
   return NextResponse.json({
-    enabled: config.enabled,
+    enabled: rezerwacjeAktywne(config),
     durationMinutes,
     slots: computeSlots(config, date, durationMinutes, [...prace, ...kalendarz]),
   });

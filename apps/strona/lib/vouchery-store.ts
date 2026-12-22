@@ -11,8 +11,10 @@ import {
   formatKwoty,
   generujKod,
   statusVouchera,
+  coZostalo,
   daSieZmienicZakres,
   daSieZrealizowac,
+  uslugiDoWykonania,
   wykorzystano,
   zakresVouchera,
   type FormaPlatnosci,
@@ -71,6 +73,7 @@ function parseUslugi(raw: unknown): UslugaVouchera[] {
         nazwa: o.nazwa,
         cenaLabel: typeof o.cenaLabel === "string" ? o.cenaLabel : "",
         cena: typeof o.cena === "number" ? o.cena : 0,
+        wykonana: o.wykonana === true,
       },
     ];
   });
@@ -84,7 +87,8 @@ function mapRow(r: VoucherRow): Voucher {
     typ: r.typ === "uslugi" ? "uslugi" : "kwota",
     wartosc: r.wartosc,
     saldo: r.saldo,
-    uslugi: parseUslugi(r.uslugi),
+    // Vouchery zaliczone, zanim usługi miały własny znacznik: saldo 0 = wszystko wykonane.
+    uslugi: parseUslugi(r.uslugi).map((u) => (r.saldo <= 0 ? { ...u, wykonana: true } : u)),
     waznyDo: dataDnia(r.wazny_do),
     statusBazowy: (["szkic", "aktywny", "anulowany"].includes(r.status) ? r.status : "szkic") as StatusBazowy,
     dedykacja: r.dedykacja,
@@ -188,6 +192,7 @@ async function uslugiZCennika(linia: Linia): Promise<Map<string, UslugaVouchera>
           nazwa: p.wariantLabel ? `${p.name} — ${p.wariantLabel}` : p.name,
           cenaLabel: p.priceLabel,
           cena: p.priceFrom,
+          wykonana: false,
         },
       ]),
   );
@@ -196,7 +201,8 @@ async function uslugiZCennika(linia: Linia): Promise<Map<string, UslugaVouchera>
 /**
  * Nowy zakres przy edycji. Usługa, która już była na voucherze, zostaje ze
  * swoją migawką (nawet gdy zniknęła z cennika); nowa musi być w cenniku.
- * Cenę ustala właściciel w formularzu.
+ * Cenę ustala właściciel w formularzu. Usługi już wykonane zostają bez zmian,
+ * niezależnie od tego, co przyszło z formularza.
  */
 async function zakresPoEdycji(
   v: Voucher,
@@ -204,8 +210,9 @@ async function zakresPoEdycji(
 ): Promise<UslugaVouchera[] | null> {
   const zVouchera = new Map(v.uslugi.map((u) => [u.id, u]));
   const cennik = await uslugiZCennika(v.linia);
-  const wynik = new Map<string, UslugaVouchera>();
+  const wynik = new Map(v.uslugi.filter((u) => u.wykonana).map((u) => [u.id, u]));
   for (const { id, cena } of wybrane) {
+    if (wynik.get(id)?.wykonana) continue;
     const wzor = zVouchera.get(id) ?? cennik.get(id);
     if (!wzor) return null;
     wynik.set(id, { ...wzor, cena, cenaLabel: cena === wzor.cena ? wzor.cenaLabel : formatKwoty(cena) });
@@ -319,16 +326,29 @@ export async function wykonajAkcje(
         };
         return blad(powod[status] ?? "Tego vouchera nie da się zrealizować.", "not_redeemable", 409);
       }
-      // Voucher na usługi realizuje się w całości (usługa wykonana albo nie).
-      const kwota = v.typ === "uslugi" ? v.saldo : akcja.kwota;
+      // Usługi: zaliczamy wskazane (bez wskazania — wszystkie pozostałe).
+      const pozostale = uslugiDoWykonania(v);
+      const ids = new Set(akcja.uslugiIds ?? pozostale.map((u) => u.id));
+      const wykonane = pozostale.filter((u) => ids.has(u.id));
+      if (v.typ === "uslugi" && wykonane.length !== ids.size) {
+        return blad("Ta usługa jest już zaliczona albo nie ma jej na voucherze. Odśwież stronę.", "conflict", 409);
+      }
+      const uslugi = v.uslugi.map((u) => (ids.has(u.id) ? { ...u, wykonana: true } : u));
+      const kwota = v.typ === "uslugi" ? wykonane.reduce((s, u) => s + u.cena, 0) : akcja.kwota;
+      const opis =
+        (v.typ === "uslugi"
+          ? `Wykonano: ${wykonane.map((u) => u.nazwa).join(", ")} (${formatKwoty(kwota)})`
+          : `Zrealizowano ${formatKwoty(kwota)}`) +
+        `, zostało: ${coZostalo({ typ: v.typ, saldo: v.saldo - kwota, uslugi })}` +
+        (akcja.notatka ? ` — ${akcja.notatka}` : "");
       if (kwota > v.saldo) {
         return blad(`Na voucherze zostało ${formatKwoty(v.saldo)}.`, "insufficient", 409);
       }
       const wynik = await sql.begin(async (tx) => {
         const rows = await tx<{ saldo: number }[]>`
-          update vouchers set saldo = saldo - ${kwota}, updated_at = now()
+          update vouchers set saldo = saldo - ${kwota}, uslugi = ${JSON.stringify(uslugi)}::text::jsonb, updated_at = now()
           where id = ${v.id} and status = 'aktywny' and wazny_do >= ${dzis}
-            and saldo >= ${kwota} and wartosc = ${v.wartosc}
+            and saldo = ${v.saldo} and saldo >= ${kwota} and wartosc = ${v.wartosc}
           returning saldo`;
         const po = rows[0];
         if (!po) return null;
@@ -337,7 +357,7 @@ export async function wykonajAkcje(
           values (${v.id}, ${kwota}, ${akcja.notatka}, ${kto})`;
         await tx`
           insert into voucher_zdarzenia (voucher_id, typ, opis, kto)
-          values (${v.id}, 'realizacja', ${`Zrealizowano ${formatKwoty(kwota)}${v.typ === "kwota" ? `, zostało ${formatKwoty(po.saldo)}` : ""}${akcja.notatka ? ` — ${akcja.notatka}` : ""}`}, ${kto})`;
+          values (${v.id}, 'realizacja', ${opis}, ${kto})`;
         return po;
       });
       if (!wynik) return blad("Voucher zmienił się w międzyczasie — odśwież stronę.", "conflict", 409);
@@ -376,7 +396,7 @@ export async function wykonajAkcje(
       }
       const zuzyte = wykorzystano(v);
       if (zuzyte > 0 && akcja.typ !== v.typ) {
-        return blad("Część vouchera jest już wykorzystana — można zmienić tylko kwotę.", "conflict", 409);
+        return blad("Część vouchera jest już wykorzystana — nie można zmienić jego rodzaju.", "conflict", 409);
       }
       let uslugi: UslugaVouchera[] = [];
       let wartosc = akcja.kwota;
@@ -389,7 +409,12 @@ export async function wykonajAkcje(
       }
       if (wartosc < 1) return blad("Podaj kwotę vouchera.", "validation_error");
       if (wartosc <= zuzyte) {
-        return blad(`Wykorzystano już ${formatKwoty(zuzyte)} — nowa kwota musi być wyższa.`, "validation_error");
+        return blad(
+          akcja.typ === "uslugi"
+            ? "Na voucherze musi zostać co najmniej jedna niewykonana usługa."
+            : `Wykorzystano już ${formatKwoty(zuzyte)} — nowa kwota musi być wyższa.`,
+          "validation_error",
+        );
       }
       const cenaSprzedazy = v.oplaconyAt ? akcja.cenaSprzedazy : v.cenaSprzedazy;
       const opisStanu = (x: Pick<Voucher, "typ" | "wartosc" | "uslugi">) =>

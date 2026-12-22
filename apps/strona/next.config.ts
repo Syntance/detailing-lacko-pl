@@ -110,6 +110,13 @@ const nextConfig: NextConfig = {
       // Plakaty do druku panel pokazuje jako miniatury w <iframe> — tylko ta
       // ścieżka i tylko z własnej domeny; reszta strony zostaje przy DENY.
       { source: "/magazyn/druk/:path*", headers: SECURITY_HEADERS_DRUK },
+      // Skaner voucherów w panelu używa aparatu. Tylko /magazyn (razem z ekranem
+      // logowania, bo stamtąd do panelu przechodzi się bez przeładowania
+      // dokumentu); publiczna strona ma aparat dalej zablokowany.
+      {
+        source: "/magazyn/:path*",
+        headers: [{ key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=()" }],
+      },
     ];
   },
   // Panel żyje pod /magazyn (login) → /magazyn/panel. Wpisanie /panel(/…)

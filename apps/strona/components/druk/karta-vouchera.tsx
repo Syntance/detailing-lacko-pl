@@ -7,7 +7,7 @@ import { formatDaty, formatKwoty, type Voucher } from "@/lib/vouchery";
 /** Ile kart (po 74 mm) mieści się na jednej kartce A4. */
 export const KART_NA_A4 = 4;
 
-const GRAFIKA: Record<Linia, { logo: string; nazwa: string; naklejka: string; naklejkaKlasa: string }> = {
+export const GRAFIKA: Record<Linia, { logo: string; nazwa: string; naklejka: string; naklejkaKlasa: string }> = {
   detailing: {
     logo: "/brand/det-logo-poziome.svg",
     nazwa: "Detailing Łącko",

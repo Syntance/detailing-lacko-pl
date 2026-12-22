@@ -129,6 +129,8 @@ export type UslugaVouchera = {
   /** Cena tak, jak była w cenniku przy wystawieniu, np. „400 zł". */
   cenaLabel: string;
   cena: number;
+  /** Usługa już wykonana (zaliczona) w ramach tego vouchera. */
+  wykonana: boolean;
 };
 
 export type Voucher = {
@@ -289,8 +291,10 @@ export const voucherAkcjaSchema = z.discriminatedUnion("akcja", [
   z.object({
     akcja: z.literal("realizuj"),
     id,
-    /** Przy usługach ignorowane — voucher na usługi realizuje się w całości. */
+    /** Przy usługach ignorowane — liczą się ceny zaliczonych usług. */
     kwota: z.number().int().min(1).max(100_000),
+    /** Które usługi wykonano; bez pola = wszystkie pozostałe. */
+    uslugiIds: z.array(z.string().min(1).max(160)).min(1, "Zaznacz wykonaną usługę").max(20).optional(),
     notatka: tekst(300),
   }),
   z.object({
@@ -332,6 +336,19 @@ export function adresStronyVouchera(): string {
   return (process.env.NEXT_PUBLIC_SITE_URL ?? "https://detailing-lacko.pl").replace(/\/$/, "");
 }
 
+/** Usługi, które klient może jeszcze wykorzystać. */
+export function uslugiDoWykonania(v: Pick<Voucher, "uslugi">): UslugaVouchera[] {
+  return v.uslugi.filter((u) => !u.wykonana);
+}
+
+/** Co zostało na voucherze, np. „150 zł" albo „1 z 3 usług: Pranie tapicerki". */
+export function coZostalo(v: Pick<Voucher, "typ" | "saldo" | "uslugi">): string {
+  if (v.saldo <= 0) return "nic — wykorzystany w całości";
+  if (v.typ === "kwota") return formatKwoty(v.saldo);
+  const reszta = uslugiDoWykonania(v);
+  return `${reszta.length} z ${v.uslugi.length} usług: ${reszta.map((u) => u.nazwa).join(", ")}`;
+}
+
 /** Ile z vouchera już wykorzystano (zł). */
 export function wykorzystano(v: Pick<Voucher, "wartosc" | "saldo">): number {
   return v.wartosc - v.saldo;
@@ -349,6 +366,8 @@ export type VoucherPubliczny = {
   typ: TypVouchera;
   status: StatusVouchera;
   zakres: string;
+  /** Przy voucherze na usługi: każda usługa i czy jest już wykonana. */
+  uslugi: { nazwa: string; wykonana: boolean }[];
   waznyDo: string;
   /** Przy voucherze kwotowym: ile zostało. */
   saldo: number | null;
@@ -361,6 +380,7 @@ export function voucherPubliczny(v: Voucher, dzis: string = dzisiaj()): VoucherP
     typ: v.typ,
     status: statusVouchera(v, dzis),
     zakres: zakresVouchera(v),
+    uslugi: v.uslugi.map((u) => ({ nazwa: u.nazwa, wykonana: u.wykonana })),
     waznyDo: v.waznyDo,
     saldo: v.typ === "kwota" ? v.saldo : null,
   };

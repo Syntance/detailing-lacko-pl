@@ -18,6 +18,7 @@ import {
   daSieZrealizowac,
   formatDaty,
   normalizujKod,
+  coZostalo,
   statusVouchera,
   zakresVouchera,
 } from "@/lib/vouchery";
@@ -113,7 +114,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: powod, code: "voucher_unusable" }, { status: 400 });
     }
     voucherKod = voucher.kod;
-    voucherOpis = `Voucher ${voucher.kod}: ${zakresVouchera(voucher)}${voucher.typ === "kwota" ? ` (saldo ${voucher.saldo} zł)` : ""}, ważny do ${formatDaty(voucher.waznyDo)}`;
+    voucherOpis = `Voucher ${voucher.kod}: ${zakresVouchera(voucher)}${status === "czesciowo" ? ` (zostało: ${coZostalo(voucher)})` : ""}, ważny do ${formatDaty(voucher.waznyDo)}`;
   }
   // Uwagi do maila i kalendarza z informacją o voucherze na początku.
   const uwagi = [voucherOpis, input.note].filter(Boolean).join("\n");

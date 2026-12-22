@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { VoucherStatus } from "@/components/sections/voucher-status";
 import { getAdminSessionEmail } from "@/lib/auth";
 import { getKontakt } from "@/lib/site-data";
-import { normalizujKod, voucherPubliczny } from "@/lib/vouchery";
+import { normalizujKod, uslugiDoWykonania, voucherPubliczny } from "@/lib/vouchery";
 import { getVoucherPoKodzie } from "@/lib/vouchery-store";
 import { sprawdzKodPublicznie } from "@/lib/vouchery-publiczne";
 
@@ -46,6 +46,7 @@ export default async function VoucherStatusPage({ params }: { params: Promise<{ 
             typ: v.typ,
             status: publiczny.status,
             saldo: v.saldo,
+            uslugi: uslugiDoWykonania(v).map(({ id, nazwa, cena }) => ({ id, nazwa, cena })),
             waznyDo: v.waznyDo,
             obdarowany: v.obdarowany,
           }}

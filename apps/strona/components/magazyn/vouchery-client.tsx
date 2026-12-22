@@ -3,11 +3,13 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Input, PageHeader } from "@moduly/ui";
-import { Ban, CalendarPlus, Check, Pencil, Plus, Printer, Search, Tags, Ticket, Wallet, X } from "lucide-react";
+import { Ban, CalendarPlus, Check, Pencil, Plus, Printer, ScanLine, Search, Tags, Ticket, Wallet, X } from "lucide-react";
 import { LINIE, LINIA_INFO, type Linia } from "@/lib/linie";
 import {
+  coZostalo,
   daSieZmienicZakres,
   daSieZrealizowac,
+  uslugiDoWykonania,
   wykorzystano,
   DOMYSLNA_WAZNOSC_MIESIECY,
   dniDoKonca,
@@ -31,8 +33,11 @@ import {
   type ZdarzenieVouchera,
 } from "@/lib/vouchery";
 import type { KontaktData } from "@/lib/site";
+import dynamic from "next/dynamic";
 import { ObrazVouchera } from "./obraz-vouchera";
 import { Checkbox, Field, Fieldset, StatusMessage, TextArea } from "./editor-ui";
+
+const SkanerVouchera = dynamic(() => import("./skaner-vouchera").then((m) => m.SkanerVouchera), { ssr: false });
 
 export type PozycjaUslugi = { id: string; nazwa: string; cenaLabel: string; cena: number };
 export type KategoriaUslug = { id: string; nazwa: string; pozycje: PozycjaUslugi[] };
@@ -365,6 +370,7 @@ function EdycjaZakresu({
     return spoza.length ? [{ id: "spoza-cennika", nazwa: "Już poza cennikiem", pozycje: spoza }, ...kategorie] : kategorie;
   }, [kategorie, voucher.uslugi]);
 
+  const wykonane = new Set(voucher.uslugi.filter((u) => u.wykonana).map((u) => u.id));
   const wybrane = Object.entries(ceny).map(([id, cena]) => ({ id, cena }));
   const wartosc = typ === "kwota" ? kwota : wybrane.reduce((s, u) => s + u.cena, 0);
   // Zapłacona kwota idzie za wartością tylko wtedy, gdy wcześniej były równe
@@ -374,6 +380,7 @@ function EdycjaZakresu({
   const poprawne = wartosc > zuzyte && (typ === "kwota" || (wybrane.length > 0 && wybrane.every((u) => u.cena >= 1)));
 
   function przelacz(p: { id: string; cena: number }) {
+    if (wykonane.has(p.id)) return;
     setCeny((c) => {
       if (!(p.id in c)) return { ...c, [p.id]: p.cena };
       return Object.fromEntries(Object.entries(c).filter(([id]) => id !== p.id));
@@ -397,7 +404,10 @@ function EdycjaZakresu({
     >
       {zuzyte > 0 ? (
         <p className="text-sm">
-          Wykorzystano już <strong>{formatKwoty(zuzyte)}</strong>, więc można zmienić tylko kwotę — na wyższą niż wykorzystana.
+          Wykorzystano już <strong>{formatKwoty(zuzyte)}</strong>.{" "}
+          {typ === "kwota"
+            ? "Nowa kwota musi być wyższa niż wykorzystana."
+            : "Wykonane usługi są zablokowane, resztę możesz zmienić."}
         </p>
       ) : (
         <Field label="Rodzaj">
@@ -437,7 +447,9 @@ function EdycjaZakresu({
                       <button type="button" onClick={() => przelacz(p)} className="flex-1 text-left">
                         {p.nazwa}
                       </button>
-                      {cena === undefined ? (
+                      {wykonane.has(p.id) ? (
+                        <span className="text-muted-foreground tabular-nums">wykonane · {formatKwoty(cena ?? 0)}</span>
+                      ) : cena === undefined ? (
                         <span className="text-muted-foreground tabular-nums">{p.cenaLabel}</span>
                       ) : (
                         <span className="flex items-center gap-1.5">
@@ -504,6 +516,7 @@ function KartaVouchera({
   kategorie,
   kontakt,
   adresBazowy,
+  zeSkanu,
   onZmiana,
   onZamknij,
 }: {
@@ -512,12 +525,18 @@ function KartaVouchera({
   kategorie: KategoriaUslug[];
   kontakt: KontaktData;
   adresBazowy: string;
+  /** Otwarty skanerem: od razu formularz zaliczania. */
+  zeSkanu: boolean;
   onZmiana: (komunikat: string) => void;
   onZamknij: () => void;
 }) {
   const status = statusVouchera(voucher);
   const [historia, setHistoria] = useState<Historia | null>(null);
-  const [tryb, setTryb] = useState<"realizuj" | "oplac" | "przedluz" | "anuluj" | "edytuj" | "zakres" | null>(null);
+  const [tryb, setTryb] = useState<"realizuj" | "oplac" | "przedluz" | "anuluj" | "edytuj" | "zakres" | null>(
+    zeSkanu && daSieZrealizowac(status) ? "realizuj" : null,
+  );
+  const pozostale = uslugiDoWykonania(voucher);
+  const [wykonane, setWykonane] = useState<string[]>(() => (pozostale.length === 1 ? pozostale.map((u) => u.id) : []));
   const [kwota, setKwota] = useState(voucher.saldo);
   const [notatkaRealizacji, setNotatkaRealizacji] = useState("");
   const [forma, setForma] = useState<FormaPlatnosci>("gotowka");
@@ -573,6 +592,8 @@ function KartaVouchera({
   }
 
   const dni = dniDoKonca(voucher.waznyDo);
+  const doZaliczenia =
+    voucher.typ === "kwota" ? kwota : pozostale.filter((u) => wykonane.includes(u.id)).reduce((s, u) => s + u.cena, 0);
 
   return (
     <section
@@ -609,8 +630,11 @@ function KartaVouchera({
             {voucher.typ === "uslugi" ? (
               <ul>
                 {voucher.uslugi.map((u) => (
-                  <li key={u.id}>
-                    {u.nazwa} <span className="text-muted-foreground">({u.cenaLabel})</span>
+                  <li key={u.id} className={u.wykonana ? "font-normal text-muted-foreground" : undefined}>
+                    <span className={u.wykonana ? "line-through" : undefined}>{u.nazwa}</span>{" "}
+                    <span className="text-muted-foreground">
+                      ({u.cenaLabel}){u.wykonana ? " — wykonane" : ""}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -623,6 +647,11 @@ function KartaVouchera({
           <dt className="text-muted-foreground">Saldo / wartość</dt>
           <dd className="font-medium tabular-nums">
             {formatKwoty(voucher.saldo)} / {formatKwoty(voucher.wartosc)}
+            {voucher.typ === "uslugi" ? (
+              <span className="block text-xs font-normal text-muted-foreground">
+                zostało {pozostale.length} z {voucher.uslugi.length} usług
+              </span>
+            ) : null}
           </dd>
         </div>
         <div>
@@ -718,8 +747,18 @@ function KartaVouchera({
           onSubmit={(e) => {
             e.preventDefault();
             void wykonaj(
-              { akcja: "realizuj", id: voucher.id, kwota: voucher.typ === "uslugi" ? voucher.saldo : kwota, notatka: notatkaRealizacji },
-              "Voucher zrealizowany.",
+              {
+                akcja: "realizuj",
+                id: voucher.id,
+                kwota: doZaliczenia,
+                notatka: notatkaRealizacji,
+                ...(voucher.typ === "uslugi" ? { uslugiIds: wykonane } : {}),
+              },
+              `Zaliczono ${formatKwoty(doZaliczenia)}. Na voucherze ${voucher.kod} zostało: ${coZostalo({
+                typ: voucher.typ,
+                saldo: voucher.saldo - doZaliczenia,
+                uslugi: voucher.uslugi.map((u) => (wykonane.includes(u.id) ? { ...u, wykonana: true } : u)),
+              })}.`,
             );
           }}
         >
@@ -735,14 +774,40 @@ function KartaVouchera({
               />
             </Field>
           ) : (
-            <p className="text-sm">Voucher na usługi realizuje się w całości — oznacz go po wykonaniu usługi.</p>
+            <fieldset className="space-y-1.5">
+              <legend className="mb-1.5 text-sm font-medium">Co zostało wykonane?</legend>
+              {pozostale.map((u) => {
+                const przelacz = () =>
+                  setWykonane((w) => (w.includes(u.id) ? w.filter((x) => x !== u.id) : [...w, u.id]));
+                return (
+                  <div key={u.id} className="flex min-h-9 items-center gap-2.5 text-sm">
+                    <Checkbox checked={wykonane.includes(u.id)} onCheckedChange={przelacz} ariaLabel={u.nazwa} />
+                    <button type="button" onClick={przelacz} className="flex-1 text-left">
+                      {u.nazwa}
+                    </button>
+                    <span className="text-muted-foreground tabular-nums">{formatKwoty(u.cena)}</span>
+                  </div>
+                );
+              })}
+            </fieldset>
           )}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setKwota(voucher.saldo);
+              setWykonane(pozostale.map((u) => u.id));
+            }}
+          >
+            Zaznacz całość jako wykorzystaną
+          </Button>
           <Field label="Notatka (opcjonalnie)" hint="Np. data wizyty, auto, numer paragonu.">
             <Input value={notatkaRealizacji} maxLength={300} onChange={(e) => setNotatkaRealizacji(e.target.value)} />
           </Field>
           <div className="flex gap-2">
-            <Button type="submit" size="sm" disabled={wysyla || (voucher.typ === "kwota" && (kwota < 1 || kwota > voucher.saldo))}>
-              {wysyla ? "Zapisuję…" : `Zrealizuj ${formatKwoty(voucher.typ === "uslugi" ? voucher.saldo : kwota)}`}
+            <Button type="submit" size="sm" disabled={wysyla || doZaliczenia < 1 || doZaliczenia > voucher.saldo}>
+              {wysyla ? "Zapisuję…" : doZaliczenia < 1 ? "Zaznacz, co wykorzystano" : `Zalicz ${formatKwoty(doZaliczenia)}`}
             </Button>
             <Button type="button" size="sm" variant="ghost" onClick={() => setTryb(null)}>
               Wróć
@@ -933,6 +998,10 @@ export function VoucheryClient({
   adresBazowy: string;
 }) {
   const router = useRouter();
+  const [skaner, setSkaner] = useState(false);
+  /** Voucher otwarty skanem — jego karta startuje od formularza zaliczania. */
+  const [zeSkanu, setZeSkanu] = useState<string | null>(null);
+  const [bladSkanu, setBladSkanu] = useState<string | null>(null);
   const [nowy, setNowy] = useState(false);
   const [wybranyId, setWybranyId] = useState<string | null>(startowyId);
   const [zaznaczone, setZaznaczone] = useState<string[]>([]);
@@ -989,6 +1058,28 @@ export function VoucheryClient({
 
   const wybrany = initial.find((v) => v.id === wybranyId) ?? null;
 
+  async function poZeskanowaniu(kod: string) {
+    setSkaner(false);
+    setKomunikat(null);
+    setBladSkanu(null);
+    setNowoWystawione([]);
+    try {
+      // Pytamy bazę, nie wczytaną listę: voucher mógł powstać przed chwilą na innym urządzeniu.
+      const res = await fetch(`/api/magazyn/vouchery?kod=${kod}`, { signal: AbortSignal.timeout(15_000) });
+      const dane = (await res.json().catch(() => null)) as { id?: string; error?: string } | null;
+      if (!res.ok || !dane?.id) {
+        setWybranyId(null);
+        setBladSkanu(res.status === 404 ? `W magazynie nie ma vouchera ${kod}.` : (dane?.error ?? "Nie udało się sprawdzić vouchera."));
+        return;
+      }
+      setZeSkanu(dane.id);
+      setWybranyId(dane.id);
+      router.refresh();
+    } catch {
+      setBladSkanu("Brak połączenia — zeskanuj jeszcze raz.");
+    }
+  }
+
   function przelaczZaznaczenie(id: string) {
     setZaznaczone((z) => (z.includes(id) ? z.filter((x) => x !== id) : [...z, id]));
   }
@@ -1014,7 +1105,18 @@ export function VoucheryClient({
         ))}
       </ul>
 
+      <Button
+        type="button"
+        size="lg"
+        onClick={() => setSkaner(true)}
+        className="h-12 w-full gap-2 text-base sm:w-auto sm:px-6"
+      >
+        <ScanLine className="size-5" aria-hidden /> Skanuj voucher
+      </Button>
+      {skaner ? <SkanerVouchera onKod={(kod) => void poZeskanowaniu(kod)} onZamknij={() => setSkaner(false)} /> : null}
+
       <StatusMessage message={komunikat} />
+      <StatusMessage message={bladSkanu} error />
       {nowoWystawione.length ? (
         <p className="flex flex-wrap items-center gap-3 rounded-lg border border-primary-strong/40 bg-card p-3 text-sm">
           Wystawiono {nowoWystawione.length === 1 ? "voucher" : `${nowoWystawione.length} vouchery`}.
@@ -1046,13 +1148,18 @@ export function VoucheryClient({
 
       {wybrany ? (
         <KartaVouchera
-          key={`${wybrany.id}-${wybrany.saldo}-${wybrany.statusBazowy}-${wybrany.waznyDo}-${wybrany.notatka}-${wybrany.wartosc}-${wybrany.cenaSprzedazy}-${wybrany.uslugi.map((u) => `${u.id}:${u.cena}`).join()}`}
+          key={`${zeSkanu === wybrany.id ? "skan-" : ""}${wybrany.id}-${wybrany.saldo}-${wybrany.statusBazowy}-${wybrany.waznyDo}-${wybrany.notatka}-${wybrany.wartosc}-${wybrany.cenaSprzedazy}-${wybrany.uslugi.map((u) => `${u.id}:${u.cena}`).join()}`}
           voucher={wybrany}
           kategorie={uslugi[wybrany.linia]}
           kontakt={kontakt}
           adresBazowy={adresBazowy}
-          onZamknij={() => setWybranyId(null)}
+          zeSkanu={zeSkanu === wybrany.id}
+          onZamknij={() => {
+            setWybranyId(null);
+            setZeSkanu(null);
+          }}
           onZmiana={(k) => {
+            setZeSkanu(null);
             setKomunikat(k);
             router.refresh();
           }}

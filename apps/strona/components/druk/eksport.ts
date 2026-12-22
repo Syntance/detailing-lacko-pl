@@ -28,20 +28,20 @@ export function pobierz(href: string, nazwa: string) {
  * tylko rozciąga go na canvasie — Safari rastruje taki SVG w rozmiarze
  * naturalnym i powiększa bitmapę, więc plik wychodził rozmyty.
  */
-export async function kartkaDoPng(kartka: HTMLElement): Promise<string> {
+export async function kartkaDoPng(kartka: HTMLElement, skala: number = SKALA_300_DPI): Promise<string> {
   const { toPng } = await import("html-to-image");
   const szer = kartka.offsetWidth;
   const wys = kartka.offsetHeight;
   const opcje = {
-    width: Math.round(szer * SKALA_300_DPI),
-    height: Math.round(wys * SKALA_300_DPI),
+    width: Math.round(szer * skala),
+    height: Math.round(wys * skala),
     pixelRatio: 1,
     cacheBust: false,
     backgroundColor: "#ffffff",
     style: {
       width: `${szer}px`,
       height: `${wys}px`,
-      transform: `scale(${SKALA_300_DPI})`,
+      transform: `scale(${skala})`,
       transformOrigin: "top left",
       // Na ekranie kartka ma margines (wyśrodkowanie) i cień — w pliku ich nie chcemy.
       margin: "0",

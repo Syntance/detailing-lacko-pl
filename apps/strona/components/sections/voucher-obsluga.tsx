@@ -17,6 +17,8 @@ export type VoucherDoObslugi = {
   typ: TypVouchera;
   status: StatusVouchera;
   saldo: number;
+  /** Usługi jeszcze niewykonane. */
+  uslugi: { id: string; nazwa: string; cena: number }[];
   waznyDo: string;
   obdarowany: string;
 };
@@ -36,6 +38,7 @@ export function VoucherObsluga({ voucher }: { voucher: VoucherDoObslugi }) {
   const router = useRouter();
   const [otwarte, setOtwarte] = useState(false);
   const [kwota, setKwota] = useState("");
+  const [zaznaczone, setZaznaczone] = useState<string[]>([]);
   const [notatka, setNotatka] = useState("");
   const [wysyla, setWysyla] = useState(false);
   const [blad, setBlad] = useState<string | null>(null);
@@ -43,7 +46,8 @@ export function VoucherObsluga({ voucher }: { voucher: VoucherDoObslugi }) {
   const wysylaRef = useRef(false);
 
   const naKwote = voucher.typ === "kwota";
-  const doZaliczenia = naKwote ? Math.round(Number(kwota) || 0) : voucher.saldo;
+  const wybrane = voucher.uslugi.filter((u) => zaznaczone.includes(u.id));
+  const doZaliczenia = naKwote ? Math.round(Number(kwota) || 0) : wybrane.reduce((s, u) => s + u.cena, 0);
   const kwotaOk = doZaliczenia >= 1 && doZaliczenia <= voucher.saldo;
 
   async function zalicz(e: FormEvent) {
@@ -52,7 +56,8 @@ export function VoucherObsluga({ voucher }: { voucher: VoucherDoObslugi }) {
     wysylaRef.current = true;
     setWysyla(true);
     setBlad(null);
-    const akcja: VoucherAkcja = { akcja: "realizuj", id: voucher.id, kwota: doZaliczenia, notatka };
+    const akcja: Extract<VoucherAkcja, { akcja: "realizuj" }> = { akcja: "realizuj", id: voucher.id, kwota: doZaliczenia, notatka };
+    if (!naKwote) akcja.uslugiIds = wybrane.map((u) => u.id);
     try {
       const res = await fetch("/api/magazyn/vouchery", {
         method: "PATCH",
@@ -116,17 +121,41 @@ export function VoucherObsluga({ voucher }: { voucher: VoucherDoObslugi }) {
                 />
               </label>
             ) : (
-              <p className="text-sm text-pretty">
-                Voucher zostanie zaliczony w całości ({formatKwoty(voucher.saldo)}). Tego nie da się cofnąć.
-              </p>
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-1.5 text-sm font-bold">Co zostało wykonane?</legend>
+                {voucher.uslugi.map((u) => (
+                  <label key={u.id} className="flex min-h-12 items-center gap-3 rounded-xl border-2 border-ink px-3 py-2 font-medium">
+                    <input
+                      type="checkbox"
+                      checked={zaznaczone.includes(u.id)}
+                      onChange={() =>
+                        setZaznaczone((z) => (z.includes(u.id) ? z.filter((x) => x !== u.id) : [...z, u.id]))
+                      }
+                      className="size-5 shrink-0 accent-ink"
+                    />
+                    {u.nazwa}
+                  </label>
+                ))}
+              </fieldset>
             )}
+            <button
+              type="button"
+              onClick={() => {
+                if (naKwote) setKwota(String(voucher.saldo));
+                else setZaznaczone(voucher.uslugi.map((u) => u.id));
+              }}
+              className="w-max text-sm font-bold underline underline-offset-4"
+            >
+              Zaznacz całość jako wykorzystaną
+            </button>
+            <p className="text-sm">Zaliczenia nie da się cofnąć.</p>
             <label className="flex flex-col gap-1.5 text-sm font-bold">
               Notatka (opcjonalnie)
               <input value={notatka} maxLength={300} onChange={(e) => setNotatka(e.target.value)} className={POLE} />
             </label>
             <div className="flex flex-wrap gap-3">
               <button type="submit" disabled={wysyla || !kwotaOk} className={`${PRZYCISK} flex-1 bg-akcent`}>
-                {wysyla ? "Zaliczam…" : kwotaOk ? `Potwierdzam: zalicz ${formatKwoty(doZaliczenia)}` : "Podaj kwotę"}
+                {wysyla ? "Zaliczam…" : kwotaOk ? `Potwierdzam: zalicz ${formatKwoty(doZaliczenia)}` : naKwote ? "Podaj kwotę" : "Zaznacz usługę"}
               </button>
               <button type="button" onClick={() => setOtwarte(false)} className={`${PRZYCISK} bg-background`}>
                 Wróć
@@ -139,6 +168,7 @@ export function VoucherObsluga({ voucher }: { voucher: VoucherDoObslugi }) {
             onClick={() => {
               setSukces(null);
               setBlad(null);
+              setZaznaczone(voucher.uslugi.length === 1 ? voucher.uslugi.map((u) => u.id) : []);
               setOtwarte(true);
             }}
             className={`${PRZYCISK} bg-akcent`}

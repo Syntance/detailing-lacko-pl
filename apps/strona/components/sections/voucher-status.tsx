@@ -117,8 +117,29 @@ export function VoucherStatus({
             <dl className="grid gap-3 text-sm">
               <div>
                 <dt className="etykieta-sm text-muted-foreground">Obejmuje</dt>
-                <dd className="text-base font-medium text-pretty">{voucher.zakres}</dd>
+                <dd className="text-base font-medium text-pretty">
+                  {voucher.uslugi.length ? (
+                    <ul className="space-y-1">
+                      {voucher.uslugi.map((u, i) => (
+                        <li key={i} className={u.wykonana ? "text-muted-foreground" : undefined}>
+                          <span className={u.wykonana ? "line-through" : undefined}>{u.nazwa}</span>
+                          {u.wykonana ? " — wykonane" : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    voucher.zakres
+                  )}
+                </dd>
               </div>
+              {voucher.uslugi.length > 1 && voucher.status !== "wykorzystany" ? (
+                <div>
+                  <dt className="etykieta-sm text-muted-foreground">Zostało</dt>
+                  <dd className="text-2xl font-bold">
+                    {voucher.uslugi.filter((u) => !u.wykonana).length} z {voucher.uslugi.length} usług
+                  </dd>
+                </div>
+              ) : null}
               {voucher.saldo !== null ? (
                 <div>
                   <dt className="etykieta-sm text-muted-foreground">Do wykorzystania</dt>

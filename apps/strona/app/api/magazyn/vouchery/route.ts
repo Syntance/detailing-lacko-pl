@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getAdminSessionEmail } from "@/lib/auth";
-import { voucherAkcjaSchema, voucherNowySchema } from "@/lib/vouchery";
+import { normalizujKod, voucherAkcjaSchema, voucherNowySchema } from "@/lib/vouchery";
 import {
   getVoucher,
+  getVoucherPoKodzie,
   historiaVouchera,
   listVouchery,
   wykonajAkcje,
@@ -42,10 +43,18 @@ const bladSerwera = (operacja: string, error: unknown) => {
   );
 };
 
-/** GET — lista; GET ?id=… — jeden voucher z historią. */
+/** GET — lista; GET ?id=… — jeden voucher z historią; GET ?kod=… — id po zeskanowanym kodzie. */
 export async function GET(request: Request) {
   if (!(await admin())) return unauthorized();
-  const id = new URL(request.url).searchParams.get("id");
+  const { searchParams } = new URL(request.url);
+  const wpisanyKod = searchParams.get("kod");
+  if (wpisanyKod !== null) {
+    const kod = normalizujKod(wpisanyKod.slice(0, 32));
+    const voucher = kod ? await getVoucherPoKodzie(kod) : null;
+    if (!voucher) return NextResponse.json({ error: "Nie ma takiego vouchera.", code: "not_found" }, { status: 404 });
+    return NextResponse.json({ id: voucher.id });
+  }
+  const id = searchParams.get("id");
   if (id) {
     if (!z.string().uuid().safeParse(id).success) {
       return NextResponse.json({ error: "Nieprawidłowe id", code: "bad_id" }, { status: 400 });

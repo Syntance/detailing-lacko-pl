@@ -3,10 +3,12 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Input, PageHeader } from "@moduly/ui";
-import { Ban, CalendarPlus, Check, Pencil, Plus, Printer, Search, Ticket, Wallet, X } from "lucide-react";
+import { Ban, CalendarPlus, Check, Pencil, Plus, Printer, Search, Tags, Ticket, Wallet, X } from "lucide-react";
 import { LINIE, LINIA_INFO, type Linia } from "@/lib/linie";
 import {
+  daSieZmienicZakres,
   daSieZrealizowac,
+  wykorzystano,
   DOMYSLNA_WAZNOSC_MIESIECY,
   dniDoKonca,
   dodajMiesiace,
@@ -331,18 +333,183 @@ function NowyVoucher({
   );
 }
 
+/* ------------------------------ Zakres i ceny ------------------------------ */
+
+/** Zmiana usług, kwoty i cen na wystawionym voucherze. */
+function EdycjaZakresu({
+  voucher,
+  kategorie,
+  wysyla,
+  onZapisz,
+  onWroc,
+}: {
+  voucher: Voucher;
+  kategorie: KategoriaUslug[];
+  wysyla: boolean;
+  onZapisz: (akcja: VoucherAkcja) => void;
+  onWroc: () => void;
+}) {
+  const zuzyte = wykorzystano(voucher);
+  const [typ, setTyp] = useState<TypVouchera>(voucher.typ);
+  const [kwota, setKwota] = useState(voucher.wartosc);
+  /** Wybrane usługi z ceną: id → zł. */
+  const [ceny, setCeny] = useState<Record<string, number>>(() =>
+    Object.fromEntries(voucher.uslugi.map((u) => [u.id, u.cena])),
+  );
+  const [cenaReczna, setCenaReczna] = useState<number | null>(null);
+
+  // Usługa zdjęta z cennika zostaje do wyboru, skoro jest na voucherze.
+  const grupy = useMemo(() => {
+    const wCenniku = new Set(kategorie.flatMap((k) => k.pozycje.map((p) => p.id)));
+    const spoza = voucher.uslugi.filter((u) => !wCenniku.has(u.id));
+    return spoza.length ? [{ id: "spoza-cennika", nazwa: "Już poza cennikiem", pozycje: spoza }, ...kategorie] : kategorie;
+  }, [kategorie, voucher.uslugi]);
+
+  const wybrane = Object.entries(ceny).map(([id, cena]) => ({ id, cena }));
+  const wartosc = typ === "kwota" ? kwota : wybrane.reduce((s, u) => s + u.cena, 0);
+  // Zapłacona kwota idzie za wartością tylko wtedy, gdy wcześniej były równe
+  // (voucher w prezencie albo z rabatem zostaje przy swojej).
+  const zaplacono =
+    cenaReczna ?? (voucher.cenaSprzedazy === voucher.wartosc ? wartosc : voucher.cenaSprzedazy);
+  const poprawne = wartosc > zuzyte && (typ === "kwota" || (wybrane.length > 0 && wybrane.every((u) => u.cena >= 1)));
+
+  function przelacz(p: { id: string; cena: number }) {
+    setCeny((c) => {
+      if (!(p.id in c)) return { ...c, [p.id]: p.cena };
+      return Object.fromEntries(Object.entries(c).filter(([id]) => id !== p.id));
+    });
+  }
+
+  return (
+    <form
+      className="space-y-4 rounded-lg border border-border p-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onZapisz({
+          akcja: "zakres",
+          id: voucher.id,
+          typ,
+          kwota: typ === "kwota" ? kwota : 0,
+          uslugi: typ === "uslugi" ? wybrane : [],
+          cenaSprzedazy: zaplacono,
+        });
+      }}
+    >
+      {zuzyte > 0 ? (
+        <p className="text-sm">
+          Wykorzystano już <strong>{formatKwoty(zuzyte)}</strong>, więc można zmienić tylko kwotę — na wyższą niż wykorzystana.
+        </p>
+      ) : (
+        <Field label="Rodzaj">
+          <select className={SELECT} value={typ} onChange={(e) => setTyp(e.target.value as TypVouchera)}>
+            <option value="uslugi">Na konkretne usługi</option>
+            <option value="kwota">Na kwotę (do wykorzystania w częściach)</option>
+          </select>
+        </Field>
+      )}
+
+      {typ === "kwota" ? (
+        <Field label="Kwota vouchera (zł)" hint={zuzyte > 0 ? `Po zmianie zostanie ${formatKwoty(Math.max(0, kwota - zuzyte))}.` : undefined}>
+          <Input
+            type="number"
+            inputMode="numeric"
+            min={zuzyte + 1}
+            max={100000}
+            value={kwota}
+            onChange={(e) => setKwota(Math.max(0, Math.round(Number(e.target.value) || 0)))}
+          />
+        </Field>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {grupy.map((k) => (
+            <div key={k.id} className="space-y-1.5">
+              <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{k.nazwa}</p>
+              <ul className="space-y-1">
+                {k.pozycje.map((p) => {
+                  const cena = ceny[p.id];
+                  return (
+                    <li key={p.id} className="flex min-h-8 items-center gap-2.5 text-sm">
+                      <Checkbox
+                        checked={cena !== undefined}
+                        onCheckedChange={() => przelacz(p)}
+                        ariaLabel={`${p.nazwa}, ${p.cenaLabel}`}
+                      />
+                      <button type="button" onClick={() => przelacz(p)} className="flex-1 text-left">
+                        {p.nazwa}
+                      </button>
+                      {cena === undefined ? (
+                        <span className="text-muted-foreground tabular-nums">{p.cenaLabel}</span>
+                      ) : (
+                        <span className="flex items-center gap-1.5">
+                          <Input
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            max={100000}
+                            value={cena}
+                            aria-label={`Cena: ${p.nazwa} (zł)`}
+                            onChange={(e) =>
+                              setCeny((c) => ({ ...c, [p.id]: Math.max(0, Math.round(Number(e.target.value) || 0)) }))
+                            }
+                            className="h-8 w-24 text-right tabular-nums"
+                          />
+                          zł
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {voucher.oplaconyAt ? (
+        <Field label="Zapłacono (zł)" hint="Ile klient faktycznie zapłacił. Dopłatę albo zwrot rozlicz z klientem osobno.">
+          <Input
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={100000}
+            value={zaplacono}
+            onChange={(e) => setCenaReczna(Math.max(0, Math.round(Number(e.target.value) || 0)))}
+          />
+        </Field>
+      ) : null}
+
+      <p className="text-xs text-muted-foreground">
+        Kod i QR zostają te same. Jeśli karta jest już wydrukowana, wydrukuj ją ponownie — po zeskanowaniu starej klient
+        zobaczy nowy zakres.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" size="sm" disabled={wysyla || !poprawne}>
+          {wysyla ? "Zapisuję…" : "Zapisz zakres i ceny"}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={onWroc}>
+          Wróć
+        </Button>
+        <span className="text-sm text-muted-foreground">Wartość vouchera: {formatKwoty(wartosc)}</span>
+      </div>
+    </form>
+  );
+}
+
 /* ------------------------------ Karta vouchera ------------------------------ */
 
 type Historia = { realizacje: RealizacjaVouchera[]; zdarzenia: ZdarzenieVouchera[] };
 
 function KartaVouchera({
   voucher,
+  kategorie,
   kontakt,
   adresBazowy,
   onZmiana,
   onZamknij,
 }: {
   voucher: Voucher;
+  /** Cennik linii tego vouchera — do zmiany zakresu. */
+  kategorie: KategoriaUslug[];
   kontakt: KontaktData;
   adresBazowy: string;
   onZmiana: (komunikat: string) => void;
@@ -350,7 +517,7 @@ function KartaVouchera({
 }) {
   const status = statusVouchera(voucher);
   const [historia, setHistoria] = useState<Historia | null>(null);
-  const [tryb, setTryb] = useState<"realizuj" | "oplac" | "przedluz" | "anuluj" | "edytuj" | null>(null);
+  const [tryb, setTryb] = useState<"realizuj" | "oplac" | "przedluz" | "anuluj" | "edytuj" | "zakres" | null>(null);
   const [kwota, setKwota] = useState(voucher.saldo);
   const [notatkaRealizacji, setNotatkaRealizacji] = useState("");
   const [forma, setForma] = useState<FormaPlatnosci>("gotowka");
@@ -530,6 +697,11 @@ function KartaVouchera({
             <CalendarPlus className="size-4" aria-hidden /> Przedłuż
           </Button>
         ) : null}
+        {daSieZmienicZakres(voucher) ? (
+          <Button type="button" size="sm" variant="outline" onClick={() => setTryb("zakres")} className="gap-1.5">
+            <Tags className="size-4" aria-hidden /> Zmień zakres i ceny
+          </Button>
+        ) : null}
         <Button type="button" size="sm" variant="outline" onClick={() => setTryb("edytuj")} className="gap-1.5">
           <Pencil className="size-4" aria-hidden /> Edytuj opis
         </Button>
@@ -662,6 +834,16 @@ function KartaVouchera({
         </form>
       ) : null}
 
+      {tryb === "zakres" ? (
+        <EdycjaZakresu
+          voucher={voucher}
+          kategorie={kategorie}
+          wysyla={wysyla}
+          onZapisz={(akcja) => void wykonaj(akcja, "Zakres i ceny zmienione. Obraz karty jest już nowy.")}
+          onWroc={() => setTryb(null)}
+        />
+      ) : null}
+
       {tryb === "edytuj" ? (
         <form
           className="space-y-3 rounded-lg border border-border p-4"
@@ -692,7 +874,7 @@ function KartaVouchera({
             <TextArea rows={2} maxLength={1000} value={opis.notatka} onChange={(e) => setOpis({ ...opis, notatka: e.target.value })} />
           </Field>
           <p className="text-xs text-muted-foreground">
-            Kwoty, usług i kodu nie da się zmienić — w razie pomyłki anuluj voucher i wystaw nowy.
+            Usługi, kwotę i ceny zmienisz przyciskiem „Zmień zakres i ceny”.
           </p>
           <div className="flex gap-2">
             <Button type="submit" size="sm" disabled={wysyla}>
@@ -864,8 +1046,9 @@ export function VoucheryClient({
 
       {wybrany ? (
         <KartaVouchera
-          key={`${wybrany.id}-${wybrany.saldo}-${wybrany.statusBazowy}-${wybrany.waznyDo}-${wybrany.notatka}`}
+          key={`${wybrany.id}-${wybrany.saldo}-${wybrany.statusBazowy}-${wybrany.waznyDo}-${wybrany.notatka}-${wybrany.wartosc}-${wybrany.cenaSprzedazy}-${wybrany.uslugi.map((u) => `${u.id}:${u.cena}`).join()}`}
           voucher={wybrany}
+          kategorie={uslugi[wybrany.linia]}
           kontakt={kontakt}
           adresBazowy={adresBazowy}
           onZamknij={() => setWybranyId(null)}

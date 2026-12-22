@@ -304,6 +304,17 @@ export const voucherAkcjaSchema = z.discriminatedUnion("akcja", [
     powod: z.string().trim().min(3, "Podaj powód").max(300),
   }),
   z.object({
+    akcja: z.literal("zakres"),
+    id,
+    typ: z.enum(TYPY_VOUCHERA),
+    /** Nowa wartość — tylko dla typu „kwota". */
+    kwota: z.number().int().min(0).max(100_000),
+    /** Usługi z ceną ustaloną przez właściciela; nazwy serwer bierze z cennika. */
+    uslugi: z.array(z.object({ id: z.string().min(1).max(160), cena: z.number().int().min(1, "Podaj cenę usługi").max(100_000) })).max(20),
+    /** Ile klient zapłacił — zapisywane tylko przy opłaconym voucherze. */
+    cenaSprzedazy: z.number().int().min(0).max(100_000),
+  }),
+  z.object({
     akcja: z.literal("edytuj"),
     id,
     dedykacja: tekst(160),
@@ -319,6 +330,16 @@ export type VoucherAkcja = z.infer<typeof voucherAkcjaSchema>;
 /** Adres strony, do którego prowadzi kod QR na karcie (domena detailingu — tam jest sesja magazynu). */
 export function adresStronyVouchera(): string {
   return (process.env.NEXT_PUBLIC_SITE_URL ?? "https://detailing-lacko.pl").replace(/\/$/, "");
+}
+
+/** Ile z vouchera już wykorzystano (zł). */
+export function wykorzystano(v: Pick<Voucher, "wartosc" | "saldo">): number {
+  return v.wartosc - v.saldo;
+}
+
+/** Zakres i ceny można zmieniać, dopóki voucher nie jest anulowany ani wykorzystany w całości. */
+export function daSieZmienicZakres(v: Pick<Voucher, "statusBazowy" | "saldo">): boolean {
+  return v.statusBazowy !== "anulowany" && v.saldo > 0;
 }
 
 /** Publiczny widok vouchera — bez danych osobowych i notatek. */

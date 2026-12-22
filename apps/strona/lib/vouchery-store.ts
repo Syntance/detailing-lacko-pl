@@ -11,7 +11,10 @@ import {
   formatKwoty,
   generujKod,
   statusVouchera,
+  daSieZmienicZakres,
   daSieZrealizowac,
+  wykorzystano,
+  zakresVouchera,
   type FormaPlatnosci,
   type RealizacjaVouchera,
   type StatusBazowy,
@@ -161,25 +164,53 @@ const blad = (error: string, code: string, status = 400): BladVouchera => ({
  * o cenę") odpadają — vouchera na nieznaną kwotę nie da się uczciwie wystawić.
  */
 async function migawkiUslug(linia: Linia, ids: string[]): Promise<UslugaVouchera[] | null> {
-  const cennik = linia === "wulkanizacja" ? await getCennikWulkanizacja() : await getCennik();
-  const widoczne = new Set(cennik.categories.filter((c) => !c.disabled).map((c) => c.id));
-  const pozycje = new Map(
-    rezerwacjaPozycje(cennik)
-      .filter((p) => widoczne.has(p.categoryId) && p.priceFrom > 0)
-      .map((p) => [p.id, p]),
-  );
+  const cennik = await uslugiZCennika(linia);
   const wynik: UslugaVouchera[] = [];
   for (const id of new Set(ids)) {
-    const p = pozycje.get(id);
-    if (!p) return null;
-    wynik.push({
-      id: p.id,
-      nazwa: p.wariantLabel ? `${p.name} — ${p.wariantLabel}` : p.name,
-      cenaLabel: p.priceLabel,
-      cena: p.priceFrom,
-    });
+    const u = cennik.get(id);
+    if (!u) return null;
+    wynik.push(u);
   }
   return wynik;
+}
+
+/** Pozycje, które mogą trafić na voucher: widoczne kategorie, tylko z kwotą. */
+async function uslugiZCennika(linia: Linia): Promise<Map<string, UslugaVouchera>> {
+  const cennik = linia === "wulkanizacja" ? await getCennikWulkanizacja() : await getCennik();
+  const widoczne = new Set(cennik.categories.filter((c) => !c.disabled).map((c) => c.id));
+  return new Map(
+    rezerwacjaPozycje(cennik)
+      .filter((p) => widoczne.has(p.categoryId) && p.priceFrom > 0)
+      .map((p) => [
+        p.id,
+        {
+          id: p.id,
+          nazwa: p.wariantLabel ? `${p.name} — ${p.wariantLabel}` : p.name,
+          cenaLabel: p.priceLabel,
+          cena: p.priceFrom,
+        },
+      ]),
+  );
+}
+
+/**
+ * Nowy zakres przy edycji. Usługa, która już była na voucherze, zostaje ze
+ * swoją migawką (nawet gdy zniknęła z cennika); nowa musi być w cenniku.
+ * Cenę ustala właściciel w formularzu.
+ */
+async function zakresPoEdycji(
+  v: Voucher,
+  wybrane: { id: string; cena: number }[],
+): Promise<UslugaVouchera[] | null> {
+  const zVouchera = new Map(v.uslugi.map((u) => [u.id, u]));
+  const cennik = await uslugiZCennika(v.linia);
+  const wynik = new Map<string, UslugaVouchera>();
+  for (const { id, cena } of wybrane) {
+    const wzor = zVouchera.get(id) ?? cennik.get(id);
+    if (!wzor) return null;
+    wynik.set(id, { ...wzor, cena, cenaLabel: cena === wzor.cena ? wzor.cenaLabel : formatKwoty(cena) });
+  }
+  return [...wynik.values()];
 }
 
 /** Wystawia `ilosc` voucherów z unikalnymi kodami (jedna transakcja). */
@@ -297,7 +328,7 @@ export async function wykonajAkcje(
         const rows = await tx<{ saldo: number }[]>`
           update vouchers set saldo = saldo - ${kwota}, updated_at = now()
           where id = ${v.id} and status = 'aktywny' and wazny_do >= ${dzis}
-            and saldo >= ${kwota}
+            and saldo >= ${kwota} and wartosc = ${v.wartosc}
           returning saldo`;
         const po = rows[0];
         if (!po) return null;
@@ -336,6 +367,53 @@ export async function wykonajAkcje(
           insert into voucher_zdarzenia (voucher_id, typ, opis, kto)
           values (${v.id}, 'anulowanie', ${`Anulowany: ${akcja.powod}`}, ${kto})`;
       });
+      return { ok: true };
+    }
+
+    case "zakres": {
+      if (!daSieZmienicZakres(v)) {
+        return blad("Anulowanego ani w całości wykorzystanego vouchera nie da się zmienić.", "conflict", 409);
+      }
+      const zuzyte = wykorzystano(v);
+      if (zuzyte > 0 && akcja.typ !== v.typ) {
+        return blad("Część vouchera jest już wykorzystana — można zmienić tylko kwotę.", "conflict", 409);
+      }
+      let uslugi: UslugaVouchera[] = [];
+      let wartosc = akcja.kwota;
+      if (akcja.typ === "uslugi") {
+        const nowe = await zakresPoEdycji(v, akcja.uslugi);
+        if (!nowe) return blad("Któraś usługa nie istnieje już w cenniku. Odśwież stronę.", "bad_services");
+        if (!nowe.length) return blad("Wybierz co najmniej jedną usługę.", "validation_error");
+        uslugi = nowe;
+        wartosc = nowe.reduce((s, u) => s + u.cena, 0);
+      }
+      if (wartosc < 1) return blad("Podaj kwotę vouchera.", "validation_error");
+      if (wartosc <= zuzyte) {
+        return blad(`Wykorzystano już ${formatKwoty(zuzyte)} — nowa kwota musi być wyższa.`, "validation_error");
+      }
+      const cenaSprzedazy = v.oplaconyAt ? akcja.cenaSprzedazy : v.cenaSprzedazy;
+      const opisStanu = (x: Pick<Voucher, "typ" | "wartosc" | "uslugi">) =>
+        x.typ === "kwota" ? zakresVouchera(x) : `${zakresVouchera(x)} (${formatKwoty(x.wartosc)})`;
+      const opis =
+        `Zmieniony zakres: ${opisStanu(v)} → ${opisStanu({ typ: akcja.typ, wartosc, uslugi })}` +
+        (cenaSprzedazy !== v.cenaSprzedazy
+          ? `; zapłacono: ${formatKwoty(v.cenaSprzedazy)} → ${formatKwoty(cenaSprzedazy)}`
+          : "");
+      // Warunek na stare saldo i wartość: zaliczenie w tym samym momencie (np.
+      // skan z telefonu) nie może zostać nadpisane starym stanem.
+      const zapisano = await sql.begin(async (tx) => {
+        const rows = await tx<{ id: string }[]>`
+          update vouchers set typ = ${akcja.typ}, uslugi = ${JSON.stringify(uslugi)}::text::jsonb,
+            wartosc = ${wartosc}, saldo = ${wartosc - zuzyte}, cena_sprzedazy = ${cenaSprzedazy}, updated_at = now()
+          where id = ${v.id} and status = ${v.statusBazowy} and saldo = ${v.saldo} and wartosc = ${v.wartosc}
+          returning id`;
+        if (!rows[0]) return false;
+        await tx`
+          insert into voucher_zdarzenia (voucher_id, typ, opis, kto)
+          values (${v.id}, 'zakres', ${opis}, ${kto})`;
+        return true;
+      });
+      if (!zapisano) return blad("Voucher zmienił się w międzyczasie — odśwież stronę.", "conflict", 409);
       return { ok: true };
     }
 

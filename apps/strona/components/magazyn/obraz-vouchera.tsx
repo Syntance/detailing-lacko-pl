@@ -28,7 +28,15 @@ export function ObrazVouchera({
   const [blad, setBlad] = useState(false);
 
   // Tylko to, co widać na karcie: odświeżenie listy nie rysuje obrazu od nowa.
-  const tresc = [voucher.kod, voucher.waznyDo, voucher.obdarowany, voucher.dedykacja].join("|");
+  const tresc = [
+    voucher.kod,
+    voucher.waznyDo,
+    voucher.obdarowany,
+    voucher.dedykacja,
+    voucher.typ,
+    voucher.wartosc,
+    ...voucher.uslugi.map((u) => u.nazwa),
+  ].join("|");
 
   useEffect(() => {
     const karta = wzorRef.current?.querySelector<HTMLElement>("article");

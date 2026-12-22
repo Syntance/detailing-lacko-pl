@@ -4,6 +4,7 @@ import { getModulyConfig } from "@moduly/magazyn-core/config";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getPostgresAuth, nextCookieAdapter } from "./auth";
+import { powrotPoLogowaniu } from "./powrot-logowania";
 import { enforceRateLimit } from "./rate-limit";
 
 export type LoginState = { error: string | null };
@@ -49,7 +50,7 @@ export async function loginEmailAction(
     return { error: message };
   }
 
-  redirect(`${getModulyConfig().basePath}/panel`);
+  redirect(powrotPoLogowaniu(formData.get("redirect"), `${getModulyConfig().basePath}/panel`));
 }
 
 export async function logoutAction(): Promise<void> {

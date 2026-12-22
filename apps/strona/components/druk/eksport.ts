@@ -13,7 +13,7 @@ export type FormatEksportu = "pdf" | "png";
 const SKALA_300_DPI = 300 / 96;
 const A4_MM = { szer: 210, wys: 297 } as const;
 
-function pobierz(href: string, nazwa: string) {
+export function pobierz(href: string, nazwa: string) {
   const a = document.createElement("a");
   a.href = href;
   a.download = nazwa;
@@ -28,7 +28,7 @@ function pobierz(href: string, nazwa: string) {
  * tylko rozciąga go na canvasie — Safari rastruje taki SVG w rozmiarze
  * naturalnym i powiększa bitmapę, więc plik wychodził rozmyty.
  */
-async function kartkaDoPng(kartka: HTMLElement): Promise<string> {
+export async function kartkaDoPng(kartka: HTMLElement): Promise<string> {
   const { toPng } = await import("html-to-image");
   const szer = kartka.offsetWidth;
   const wys = kartka.offsetHeight;
@@ -60,7 +60,7 @@ async function kartkaDoPng(kartka: HTMLElement): Promise<string> {
  * i wejść na wiersz poniżej. Na czas zapisu blokujemy zawijanie tam, gdzie na
  * podglądzie tekst mieści się w jednej linii. Zwraca funkcję przywracającą.
  */
-function zablokujZawijanie(kartki: HTMLElement[]): () => void {
+export function zablokujZawijanie(kartki: HTMLElement[]): () => void {
   const zmienione: { el: HTMLElement; poprzednio: string }[] = [];
   const zakres = document.createRange();
   for (const kartka of kartki) {

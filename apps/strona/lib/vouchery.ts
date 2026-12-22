@@ -316,6 +316,11 @@ export const voucherAkcjaSchema = z.discriminatedUnion("akcja", [
 
 export type VoucherAkcja = z.infer<typeof voucherAkcjaSchema>;
 
+/** Adres strony, do którego prowadzi kod QR na karcie (domena detailingu — tam jest sesja magazynu). */
+export function adresStronyVouchera(): string {
+  return (process.env.NEXT_PUBLIC_SITE_URL ?? "https://detailing-lacko.pl").replace(/\/$/, "");
+}
+
 /** Publiczny widok vouchera — bez danych osobowych i notatek. */
 export type VoucherPubliczny = {
   kod: string;

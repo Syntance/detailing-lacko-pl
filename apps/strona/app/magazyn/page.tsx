@@ -2,6 +2,7 @@ import { getModulyConfig } from "@moduly/magazyn-core/config";
 import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/login-form";
 import { getPostgresAuth, nextCookieAdapter } from "@/lib/auth";
+import { powrotPoLogowaniu } from "@/lib/powrot-logowania";
 
 export const dynamic = "force-dynamic";
 
@@ -12,15 +13,13 @@ export default async function MagazynLoginPage({
 }) {
   const { branding, basePath, auth } = getModulyConfig();
   const cookieAdapter = await nextCookieAdapter();
+  const powrot = powrotPoLogowaniu((await searchParams).redirect, `${basePath}/panel`);
   const token = await cookieAdapter.get(auth.cookieName);
 
   if (token) {
     const session = await getPostgresAuth().validateCookieSession(cookieAdapter);
     if (session) {
-      const { redirect: redirectPath } = await searchParams;
-      redirect(
-        redirectPath?.startsWith(`${basePath}/panel`) ? redirectPath : `${basePath}/panel`,
-      );
+      redirect(powrot);
     }
   }
 
@@ -38,7 +37,7 @@ export default async function MagazynLoginPage({
         </div>
 
         <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
-          <LoginForm />
+          <LoginForm powrot={powrot} />
         </div>
       </div>
     </main>

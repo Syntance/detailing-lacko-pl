@@ -28,6 +28,8 @@ import {
   type VoucherNowy,
   type ZdarzenieVouchera,
 } from "@/lib/vouchery";
+import type { KontaktData } from "@/lib/site";
+import { ObrazVouchera } from "./obraz-vouchera";
 import { Checkbox, Field, Fieldset, StatusMessage, TextArea } from "./editor-ui";
 
 export type PozycjaUslugi = { id: string; nazwa: string; cenaLabel: string; cena: number };
@@ -71,6 +73,9 @@ async function wyslij(
     return { ok: false, error: "Brak połączenia — spróbuj ponownie." };
   }
 }
+
+/** Co ile otwarta lista sprawdza zmiany (tylko gdy karta przeglądarki jest widoczna). */
+const ODSWIEZANIE_MS = 20_000;
 
 const linkDruku = (ids: string[]) => `/magazyn/druk-voucher?ids=${ids.join(",")}`;
 
@@ -332,10 +337,14 @@ type Historia = { realizacje: RealizacjaVouchera[]; zdarzenia: ZdarzenieVouchera
 
 function KartaVouchera({
   voucher,
+  kontakt,
+  adresBazowy,
   onZmiana,
   onZamknij,
 }: {
   voucher: Voucher;
+  kontakt: KontaktData;
+  adresBazowy: string;
   onZmiana: (komunikat: string) => void;
   onZamknij: () => void;
 }) {
@@ -362,8 +371,12 @@ function KartaVouchera({
   const wysylaRef = useRef(false);
   const naglowek = useRef<HTMLHeadingElement>(null);
 
+  // Osobno od historii: ciche odświeżanie listy nie może zabierać fokusu z formularza.
   useEffect(() => {
     naglowek.current?.focus();
+  }, []);
+
+  useEffect(() => {
     let aktywne = true;
     fetch(`/api/magazyn/vouchery?id=${voucher.id}`)
       .then((r) => (r.ok ? (r.json() as Promise<Historia>) : null))
@@ -694,6 +707,8 @@ function KartaVouchera({
 
       <StatusMessage message={blad} error />
 
+      <ObrazVouchera voucher={voucher} kontakt={kontakt} adresBazowy={adresBazowy} />
+
       <div className="space-y-2">
         <h3 className="text-sm font-medium">Historia</h3>
         {historia === null ? (
@@ -724,11 +739,16 @@ export function VoucheryClient({
   initial,
   uslugi,
   startowyId = null,
+  kontakt,
+  adresBazowy,
 }: {
   initial: Voucher[];
   uslugi: Record<Linia, KategoriaUslug[]>;
   /** Voucher do otwarcia od razu (link z rezerwacji). */
   startowyId?: string | null;
+  /** Dane na kartę do druku i adres dla kodu QR. */
+  kontakt: KontaktData;
+  adresBazowy: string;
 }) {
   const router = useRouter();
   const [nowy, setNowy] = useState(false);
@@ -739,6 +759,19 @@ export function VoucheryClient({
   const [filtrLinia, setFiltrLinia] = useState<Linia | "wszystkie">("wszystkie");
   const [komunikat, setKomunikat] = useState<string | null>(null);
   const [nowoWystawione, setNowoWystawione] = useState<string[]>([]);
+
+  // Voucher zaliczony skanem z telefonu zmienia status także w otwartej liście.
+  useEffect(() => {
+    const odswiez = () => {
+      if (document.visibilityState === "visible") router.refresh();
+    };
+    const co = window.setInterval(odswiez, ODSWIEZANIE_MS);
+    document.addEventListener("visibilitychange", odswiez);
+    return () => {
+      window.clearInterval(co);
+      document.removeEventListener("visibilitychange", odswiez);
+    };
+  }, [router]);
 
   const dzis = dzisiaj();
   const zStatusem = useMemo(
@@ -821,6 +854,8 @@ export function VoucheryClient({
           onGotowe={(ids) => {
             setNowy(false);
             setNowoWystawione(ids);
+            // Jeden voucher: od razu jego karta z gotowym obrazem do druku.
+            if (ids.length === 1) setWybranyId(ids[0] ?? null);
             setKomunikat(null);
             router.refresh();
           }}
@@ -831,6 +866,8 @@ export function VoucheryClient({
         <KartaVouchera
           key={`${wybrany.id}-${wybrany.saldo}-${wybrany.statusBazowy}-${wybrany.waznyDo}-${wybrany.notatka}`}
           voucher={wybrany}
+          kontakt={kontakt}
+          adresBazowy={adresBazowy}
           onZamknij={() => setWybranyId(null)}
           onZmiana={(k) => {
             setKomunikat(k);

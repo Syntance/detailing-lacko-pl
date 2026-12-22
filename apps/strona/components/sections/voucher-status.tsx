@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { VoucherObsluga, type VoucherDoObslugi } from "./voucher-obsluga";
 import type { KontaktData } from "@/lib/site";
 import type { Linia } from "@/lib/linie";
 import {
@@ -75,11 +76,14 @@ export function VoucherStatus({
   blad,
   wpisanyKod,
   kontakt,
+  obsluga,
 }: {
   voucher: VoucherPubliczny | null;
   blad?: string;
   wpisanyKod?: string;
   kontakt: KontaktData;
+  /** Tylko dla zalogowanego właściciela: panel zaliczania pod statusem. */
+  obsluga?: VoucherDoObslugi;
 }) {
   const linia: Linia = voucher?.linia ?? "detailing";
   return (
@@ -145,11 +149,26 @@ export function VoucherStatus({
           </section>
         )}
 
+        {obsluga ? <VoucherObsluga voucher={obsluga} /> : null}
+
         <p className="etykieta-sm text-center text-muted-foreground">
           {kontakt.addressLine} · {kontakt.city} ·{" "}
           <Link href="/regulamin-voucherow" className="underline-offset-4 hover:text-foreground hover:underline">
             regulamin voucherów
           </Link>
+          {voucher && !obsluga ? (
+            <>
+              {" "}
+              ·{" "}
+              <a
+                href={`/magazyn?redirect=${encodeURIComponent(`/voucher/${voucher.kod}`)}`}
+                rel="nofollow"
+                className="underline-offset-4 hover:text-foreground hover:underline"
+              >
+                dla obsługi
+              </a>
+            </>
+          ) : null}
         </p>
       </div>
     </main>

@@ -5,7 +5,7 @@ import { KartaVouchera } from "@/components/druk/karta-vouchera";
 import { NarzedziaDruku } from "@/components/druk/narzedzia-druku";
 import { getAdminSessionEmail, requireAdminSessionForPanel } from "@/lib/auth";
 import { getKontakt } from "@/lib/site-data";
-import type { Voucher } from "@/lib/vouchery";
+import { adresStronyVouchera, type Voucher } from "@/lib/vouchery";
 import { getVoucheryPoId, zapiszDruk } from "@/lib/vouchery-store";
 
 export const dynamic = "force-dynamic";
@@ -39,7 +39,7 @@ export default async function DrukVoucherPage({
   ]);
   if (vouchery.length) await zapiszDruk(vouchery.map((v) => v.id), kto ?? "");
 
-  const adresBazowy = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://detailing-lacko.pl").replace(/\/$/, "");
+  const adresBazowy = adresStronyVouchera();
   const kartki: Voucher[][] = [];
   for (let i = 0; i < vouchery.length; i += NA_KARTCE) kartki.push(vouchery.slice(i, i + NA_KARTCE));
 

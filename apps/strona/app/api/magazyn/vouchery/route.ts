@@ -33,6 +33,15 @@ const zlyFormularz = (issues: z.ZodIssue[]) =>
     { status: 400 },
   );
 
+/** Nieoczekiwany błąd zapisu: szczegóły do logów, w panelu jasno, że nic się nie zapisało. */
+const bladSerwera = (operacja: string, error: unknown) => {
+  console.error(`[vouchery] ${operacja}:`, error);
+  return NextResponse.json(
+    { error: "Błąd serwera — nic nie zostało zapisane. Spróbuj ponownie.", code: "server_error" },
+    { status: 500 },
+  );
+};
+
 /** GET — lista; GET ?id=… — jeden voucher z historią. */
 export async function GET(request: Request) {
   if (!(await admin())) return unauthorized();
@@ -54,9 +63,13 @@ export async function POST(request: Request) {
   if (!kto) return unauthorized();
   const parsed = voucherNowySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return zlyFormularz(parsed.error.issues);
-  const wynik = await wystawVouchery(parsed.data, kto);
-  if (!wynik.ok) return NextResponse.json({ error: wynik.error, code: wynik.code }, { status: wynik.status });
-  return NextResponse.json({ ok: true, ids: wynik.ids }, { status: 201 });
+  try {
+    const wynik = await wystawVouchery(parsed.data, kto);
+    if (!wynik.ok) return NextResponse.json({ error: wynik.error, code: wynik.code }, { status: wynik.status });
+    return NextResponse.json({ ok: true, ids: wynik.ids }, { status: 201 });
+  } catch (error) {
+    return bladSerwera("Wystawienie nie powiodło się", error);
+  }
 }
 
 /** PATCH — opłata, realizacja, przedłużenie, anulowanie, edycja opisu. */
@@ -65,7 +78,11 @@ export async function PATCH(request: Request) {
   if (!kto) return unauthorized();
   const parsed = voucherAkcjaSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return zlyFormularz(parsed.error.issues);
-  const wynik = await wykonajAkcje(parsed.data, kto);
-  if (!wynik.ok) return NextResponse.json({ error: wynik.error, code: wynik.code }, { status: wynik.status });
-  return NextResponse.json({ ok: true });
+  try {
+    const wynik = await wykonajAkcje(parsed.data, kto);
+    if (!wynik.ok) return NextResponse.json({ error: wynik.error, code: wynik.code }, { status: wynik.status });
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    return bladSerwera(`Operacja „${parsed.data.akcja}” nie powiodła się`, error);
+  }
 }

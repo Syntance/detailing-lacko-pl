@@ -46,7 +46,8 @@ type VoucherRow = {
   created_at: string | Date;
 };
 
-const iso = (d: string | Date): string => (d instanceof Date ? d.toISOString() : String(d));
+/** Baza oddaje „2026-12-22 11:34:56+01"; ISO, bo takiego zapisu nie czyta każda przeglądarka. */
+const iso = (d: string | Date): string => new Date(d).toISOString();
 
 /** DATE z bazy → YYYY-MM-DD (driver może oddać Date albo string). */
 const dataDnia = (d: string | Date): string =>
@@ -200,6 +201,9 @@ export async function wystawVouchery(
 
   const status: StatusBazowy = input.oplacony ? "aktywny" : "szkic";
   const seria = input.ilosc > 1 ? `S-${dzisiaj()}-${crypto.randomUUID().slice(0, 6)}` : "";
+  // Tekst ISO, nie Date: Drizzle na tym samym kliencie wyłącza serializację dat
+  // i postgres.js rzuca wyjątek na obiekcie Date.
+  const oplaconyAt = input.oplacony ? new Date().toISOString() : null;
   const { sql } = getPostgresClient();
 
   const ids = await sql.begin(async (tx) => {
@@ -220,7 +224,7 @@ export async function wystawVouchery(
             ${input.dedykacja}, ${input.obdarowany}, ${input.kupujacy},
             ${input.kupujacyKontakt}, ${input.notatka},
             ${input.oplacony ? input.formaPlatnosci : ""}, ${input.cenaSprzedazy},
-            ${input.oplacony ? new Date() : null}, ${seria}
+            ${oplaconyAt}, ${seria}
           )
           on conflict (kod) do nothing
           returning id`;

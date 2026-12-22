@@ -6,11 +6,12 @@ import { loginEmailAction, type LoginState } from "@/lib/auth-actions";
 
 const initialState: LoginState = { error: null };
 
-export function LoginForm() {
+export function LoginForm({ powrot }: { powrot?: string }) {
   const [state, formAction, pending] = useActionState(loginEmailAction, initialState);
 
   return (
     <form action={formAction} className="flex flex-col gap-4">
+      {powrot ? <input type="hidden" name="redirect" value={powrot} /> : null}
       <div className="flex flex-col gap-1.5">
         <label htmlFor="email" className="text-sm font-medium">
           Email

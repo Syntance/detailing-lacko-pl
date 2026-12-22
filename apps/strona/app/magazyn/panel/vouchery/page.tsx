@@ -2,8 +2,8 @@ import { VoucheryClient, type KategoriaUslug } from "@/components/magazyn/vouche
 import type { CennikData } from "@/lib/cennik";
 import type { Linia } from "@/lib/linie";
 import { buildRezerwacjaCennik } from "@/lib/rezerwacje";
-import { getCennik, getCennikWulkanizacja } from "@/lib/site-data";
-import { normalizujKod } from "@/lib/vouchery";
+import { getCennik, getCennikWulkanizacja, getKontakt } from "@/lib/site-data";
+import { adresStronyVouchera, normalizujKod } from "@/lib/vouchery";
 import { listVouchery } from "@/lib/vouchery-store";
 
 export const dynamic = "force-dynamic";
@@ -35,15 +35,24 @@ export default async function VoucheryPanelPage({
 }) {
   // Link z rezerwacji („Voucher: DL-…") otwiera od razu kartę tego vouchera.
   const kod = normalizujKod((await searchParams).kod ?? "");
-  const [vouchery, detailing, wulkanizacja] = await Promise.all([
+  const [vouchery, detailing, wulkanizacja, kontakt] = await Promise.all([
     listVouchery(),
     getCennik(),
     getCennikWulkanizacja(),
+    getKontakt(),
   ]);
   const uslugi: Record<Linia, KategoriaUslug[]> = {
     detailing: uslugiDoWyboru(detailing),
     wulkanizacja: uslugiDoWyboru(wulkanizacja),
   };
   const startowy = kod ? (vouchery.find((v) => v.kod === kod)?.id ?? null) : null;
-  return <VoucheryClient initial={vouchery} uslugi={uslugi} startowyId={startowy} />;
+  return (
+    <VoucheryClient
+      initial={vouchery}
+      uslugi={uslugi}
+      startowyId={startowy}
+      kontakt={kontakt}
+      adresBazowy={adresStronyVouchera()}
+    />
+  );
 }

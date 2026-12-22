@@ -30,7 +30,7 @@ export function KartaVouchera({
   return (
     <article
       data-marka={voucher.linia}
-      className="flex h-[99mm] w-[210mm] shrink-0 overflow-hidden border-b border-dashed border-ink/40 last:border-b-0"
+      className="flex h-[99mm] w-[210mm] shrink-0 overflow-hidden border-b border-dashed bg-background text-ink border-ink/40 last:border-b-0"
     >
       <div className="flex min-w-0 flex-1 flex-col gap-[2.5mm] px-[9mm] py-[7mm]">
         <div className="flex items-center justify-between gap-[4mm]">
@@ -91,7 +91,7 @@ export function KartaVouchera({
         </div>
         <p className="font-mono text-[12.5pt] font-bold tracking-[0.08em] whitespace-nowrap">{voucher.kod}</p>
         <p className="text-center text-[7pt] leading-tight">
-          Zeskanuj, żeby sprawdzić ważność,
+          Zeskanuj, żeby sprawdzić status,
           <br />
           albo wpisz kod na <span className="whitespace-nowrap">{host}/voucher</span>
         </p>

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { KartaVouchera } from "@/components/druk/karta-vouchera";
+import { KART_NA_A4, KartaVouchera } from "@/components/druk/karta-vouchera";
 import { NarzedziaDruku } from "@/components/druk/narzedzia-druku";
 import { getAdminSessionEmail, requireAdminSessionForPanel } from "@/lib/auth";
 import { getKontakt } from "@/lib/site-data";
@@ -15,10 +15,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-const NA_KARTCE = 3;
 const idsSchema = z.array(z.string().uuid()).min(1).max(60);
 
-/** Karty voucherów do druku: trzy karty DL na każdej kartce A4. */
+/** Karty voucherów do druku: cztery karty na każdej kartce A4. */
 export default async function DrukVoucherPage({
   searchParams,
 }: {
@@ -41,7 +40,7 @@ export default async function DrukVoucherPage({
 
   const adresBazowy = adresStronyVouchera();
   const kartki: Voucher[][] = [];
-  for (let i = 0; i < vouchery.length; i += NA_KARTCE) kartki.push(vouchery.slice(i, i + NA_KARTCE));
+  for (let i = 0; i < vouchery.length; i += KART_NA_A4) kartki.push(vouchery.slice(i, i + KART_NA_A4));
 
   return (
     <NarzedziaDruku

@@ -10,7 +10,7 @@ import type { Voucher } from "@/lib/vouchery";
 import { StatusMessage } from "./editor-ui";
 
 /**
- * Gotowy obraz karty vouchera (PNG, 210 × 99 mm w 300 dpi) z kodem QR.
+ * Gotowy obraz karty vouchera (PNG, 210 × 74 mm w 300 dpi) z kodem QR.
  * Powstaje sam po otwarciu vouchera — z tej samej karty, która idzie na
  * arkusz A4, więc obraz i wydruk nigdy się nie rozjadą.
  */
@@ -76,20 +76,20 @@ export function ObrazVouchera({
         <img
           src={obraz}
           alt={`Karta vouchera ${voucher.kod} z kodem QR`}
-          className="aspect-[210/99] w-full max-w-3xl rounded-lg border border-border"
+          className="aspect-[210/74] w-full max-w-3xl rounded-lg border border-border"
         />
       ) : blad ? (
         <StatusMessage message="Nie udało się przygotować obrazu. Użyj „Drukuj kartę”." error />
       ) : (
         <p
           role="status"
-          className="flex aspect-[210/99] w-full max-w-3xl items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground"
+          className="flex aspect-[210/74] w-full max-w-3xl items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground"
         >
           Przygotowuję obraz karty…
         </p>
       )}
       <p className="text-xs text-muted-foreground">
-        Rozmiar 210 × 99 mm (koperta DL), 300 dpi. Kod QR pokazuje klientowi status, a Tobie po zalogowaniu także
+        Rozmiar 210 × 74 mm (wchodzi do koperty DL), 300 dpi. Kod QR pokazuje klientowi status, a Tobie po zalogowaniu także
         przycisk zaliczenia.
       </p>
       {/* Wzór 1:1 w milimetrach, poza ekranem — z niego powstaje obraz. */}

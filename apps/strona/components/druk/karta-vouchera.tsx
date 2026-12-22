@@ -93,14 +93,11 @@ export function KartaVouchera({
           </div>
 
           <div className="mx-[6mm] mt-[3mm] mb-[2mm] flex items-end justify-between gap-[5mm] text-[9pt] leading-tight">
-            <p className="min-w-0 flex-1">
-              Dla:{" "}
-              {voucher.obdarowany ? (
-                <strong>{voucher.obdarowany}</strong>
-              ) : (
-                <span className="inline-block w-[52mm] border-b-[1.5px] border-ink" aria-label="miejsce na imię" />
-              )}
-            </p>
+            {voucher.obdarowany ? (
+              <p className="min-w-0 flex-1">
+                Dla: <strong>{voucher.obdarowany}</strong>
+              </p>
+            ) : null}
             <p className="shrink-0">
               Ważny do <strong>{formatDaty(voucher.waznyDo)}</strong>
             </p>

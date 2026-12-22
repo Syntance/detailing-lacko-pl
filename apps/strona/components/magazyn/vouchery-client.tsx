@@ -261,10 +261,10 @@ function NowyVoucher({
 
       <Fieldset legend="Na karcie">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Dla kogo" hint="Opcjonalnie — puste zostawia miejsce do wpisania ręcznie.">
+          <Field label="Dla kogo" hint="Opcjonalnie — puste nie pojawi się na karcie.">
             <Input value={obdarowany} maxLength={80} onChange={(e) => setObdarowany(e.target.value)} />
           </Field>
-          <Field label="Dedykacja" hint="Opcjonalnie, do 160 znaków.">
+          <Field label="Dedykacja" hint="Opcjonalnie, do 160 znaków — pusta nie pojawi się na karcie.">
             <Input value={dedykacja} maxLength={160} onChange={(e) => setDedykacja(e.target.value)} />
           </Field>
         </div>
